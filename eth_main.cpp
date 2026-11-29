@@ -1,0 +1,470 @@
+#include "eth_main.h"
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <csignal>
+#include <cstdio>
+#include <cstring>
+#include <functional>
+#include <iostream>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "cli.h"
+#include "console.h"
+#include "eth_cli.h"
+#include "eth_host.h"
+#include "eth_selftest.h"
+#include "gpu_eth.h"
+#include "pattern.h"
+#include "secure.h"
+
+namespace {
+
+constexpr double kTargetLaunchMs = 250.0;
+constexpr uint32_t kMaxMnemonicBatch = 1u << 18;
+constexpr const char* kDerivationPath = "m/44'/60'/0'/0/0";
+
+std::atomic<bool> g_stop{false};
+
+void handle_signal(int)
+{
+    g_stop.store(true);
+}
+
+std::string format_rate(double rate)
+{
+    char buffer[64];
+    if (rate >= 1e9) {
+        std::snprintf(buffer, sizeof(buffer), "%.2f GH/s", rate / 1e9);
+    } else if (rate >= 1e6) {
+        std::snprintf(buffer, sizeof(buffer), "%.2f MH/s", rate / 1e6);
+    } else if (rate >= 1e3) {
+        std::snprintf(buffer, sizeof(buffer), "%.2f kH/s", rate / 1e3);
+    } else {
+        std::snprintf(buffer, sizeof(buffer), "%.1f H/s", rate);
+    }
+    return buffer;
+}
+
+void clear_progress_line()
+{
+    std::fprintf(stderr, "\r%*s\r", 110, "");
+}
+
+void parallel_for(size_t count, unsigned threads, const std::function<void(size_t)>& work)
+{
+    if (count == 0) {
+        return;
+    }
+    const unsigned workers = static_cast<unsigned>(std::min<size_t>(std::max(1u, threads), count));
+    if (workers == 1) {
+        for (size_t i = 0; i < count; ++i) {
+            work(i);
+        }
+        return;
+    }
+    std::atomic<size_t> next{0};
+    std::vector<std::thread> pool;
+    for (unsigned w = 0; w < workers; ++w) {
+        pool.emplace_back([&] {
+            for (;;) {
+                const size_t i = next.fetch_add(1);
+                if (i >= count) {
+                    return;
+                }
+                work(i);
+            }
+        });
+    }
+    for (std::thread& worker : pool) {
+        worker.join();
+    }
+}
+
+double adapt_scale(double elapsed_ms)
+{
+    return std::clamp(kTargetLaunchMs / std::max(elapsed_ms, 1.0), 0.5, 2.0);
+}
+
+bool emit_result(const EthOptions& options, bool passphrase_used, uint32_t index, const EthAddress& address, const uint8_t key[32],
+                 const std::string* phrase)
+{
+    const std::string checksum = eth_checksum_address(address);
+    std::string key_hex = "0x" + eth_hex_lower(key, 32);
+    std::string mode_line;
+    if (phrase != nullptr) {
+        mode_line = "mnemonic, " + std::to_string(options.words) + " words, " + (passphrase_used ? "with passphrase" : "no passphrase");
+    } else {
+        mode_line = "private key";
+    }
+    std::string secrets;
+    if (phrase != nullptr) {
+        secrets += "mnemonic    : " + *phrase + "\n";
+    }
+    secrets += "private key : " + key_hex + "\n";
+    std::string info = "address     : " + checksum + "\nmode        : " + mode_line + "\n";
+    if (phrase != nullptr) {
+        info += std::string("path        : ") + kDerivationPath + "\n";
+    }
+
+    clear_progress_line();
+    std::cout << "\n=== match " << index << " ===\n" << info;
+    bool saved = false;
+    if (!options.output.empty()) {
+        std::string file_text = info + secrets;
+        if (passphrase_used) {
+            file_text += "passphrase  : required, not stored in this file\n";
+        }
+        file_text += "\n";
+        std::string error;
+        saved = append_private_file(options.output, file_text, error);
+        secure_wipe(&file_text[0], file_text.size());
+        if (saved) {
+            std::cout << "saved to    : " << options.output << '\n';
+        } else {
+            std::cerr << "error: " << error << "; the secrets are printed below instead\n";
+        }
+    }
+    if (!saved || !options.hide_secret) {
+        std::cout << secrets;
+        if (passphrase_used) {
+            std::cout << "passphrase  : the one you entered (not shown)\n";
+        }
+    }
+    std::cout << std::flush;
+    secure_wipe(&key_hex[0], key_hex.size());
+    secure_wipe(&secrets[0], secrets.size());
+    return saved || options.output.empty();
+}
+
+void seed_thread(uint8_t* key, uint32_t* point)
+{
+    for (;;) {
+        eth_random_key(key);
+        if (eth_public_point(key, point)) {
+            return;
+        }
+    }
+}
+
+int run_key_mode(const EthOptions& options, const Pattern& pattern, const GpuInfo& gpu_info, double expected_attempts)
+{
+    std::string error;
+    const uint32_t thread_count = std::max<uint32_t>(1024u, static_cast<uint32_t>(gpu_info.multiprocessors) * 512u);
+    if (!gpu_eth_key_prepare(thread_count, error)) {
+        std::cerr << "error: " << error << "\n";
+        return 1;
+    }
+    if (!eth_gpu_key_self_test(error)) {
+        std::cerr << "error: GPU self-test failed: " << error << "\n";
+        return 1;
+    }
+    std::printf("self-test    : passed\n\n");
+    std::fflush(stdout);
+
+    unsigned cpu_threads = options.threads;
+    if (cpu_threads == 0) {
+        cpu_threads = std::max(1u, std::thread::hardware_concurrency());
+    }
+    std::vector<uint8_t> scalars(static_cast<size_t>(thread_count) * 32);
+    std::vector<uint32_t> points(static_cast<size_t>(thread_count) * 16);
+    std::vector<uint64_t> seeded_at(thread_count, 0);
+    std::fprintf(stderr, "generating %u independent random start keys ...\n", thread_count);
+    parallel_for(thread_count, cpu_threads, [&](size_t t) { seed_thread(&scalars[t * 32], &points[t * 16]); });
+    if (!gpu_eth_key_load(0, thread_count, points.data(), error)) {
+        std::cerr << "error: " << error << "\n";
+        secure_wipe(scalars.data(), scalars.size());
+        return 1;
+    }
+
+    const auto start = std::chrono::steady_clock::now();
+    auto last_report = start;
+    double checked = 0.0;
+    uint64_t global_steps = 0;
+    uint32_t batches = 4;
+    uint32_t found = 0;
+    bool failed = false;
+    std::vector<uint32_t> steps_result;
+
+    auto report = [&](bool force) {
+        const auto now = std::chrono::steady_clock::now();
+        if (!force && now - last_report < std::chrono::seconds(1)) {
+            return;
+        }
+        last_report = now;
+        const double elapsed = std::chrono::duration<double>(now - start).count();
+        const double rate = elapsed > 0.0 ? checked / elapsed : 0.0;
+        const double eta = rate > 0.0 ? expected_attempts / rate : 0.0;
+        std::fprintf(stderr, "\r[%s] %s | %.3e checked | ~%s per match expected   ", format_duration(elapsed).c_str(),
+                     format_rate(rate).c_str(), checked, format_duration(eta).c_str());
+    };
+
+    while (!g_stop.load() && found < options.count && !failed) {
+        const uint32_t steps = batches * static_cast<uint32_t>(kEthBatch);
+        const auto launch_start = std::chrono::steady_clock::now();
+        if (!gpu_eth_key_run(thread_count, batches, pattern.target, steps_result, error)) {
+            clear_progress_line();
+            std::cerr << "error: " << error << "\n";
+            failed = true;
+            break;
+        }
+        const double elapsed_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - launch_start).count();
+        checked += static_cast<double>(thread_count) * steps;
+
+        std::vector<uint32_t> hit_threads;
+        for (uint32_t t = 0; t < thread_count; ++t) {
+            if (steps_result[t] != 0) {
+                hit_threads.push_back(t);
+            }
+        }
+        for (uint32_t t : hit_threads) {
+            if (found >= options.count) {
+                break;
+            }
+            uint8_t key[32];
+            std::memcpy(key, &scalars[static_cast<size_t>(t) * 32], 32);
+            eth_key_add(key, (global_steps - seeded_at[t]) + steps_result[t]);
+            EthAddress address;
+            if (eth_address_from_key(key, address) && pattern_matches(pattern, address)) {
+                ++found;
+                emit_result(options, false, found, address, key, nullptr);
+            } else {
+                clear_progress_line();
+                std::cerr << "warning: discarded a GPU result that failed CPU verification\n";
+            }
+            secure_wipe(key, sizeof(key));
+        }
+        global_steps += steps;
+        if (found >= options.count || g_stop.load()) {
+            break;
+        }
+        if (!hit_threads.empty()) {
+            parallel_for(hit_threads.size(), cpu_threads, [&](size_t n) {
+                const uint32_t t = hit_threads[n];
+                seed_thread(&scalars[static_cast<size_t>(t) * 32], &points[static_cast<size_t>(t) * 16]);
+                seeded_at[t] = global_steps;
+            });
+            size_t n = 0;
+            while (n < hit_threads.size() && !failed) {
+                size_t run = 1;
+                while (n + run < hit_threads.size() && hit_threads[n + run] == hit_threads[n] + run) {
+                    ++run;
+                }
+                if (!gpu_eth_key_load(hit_threads[n], static_cast<uint32_t>(run), &points[static_cast<size_t>(hit_threads[n]) * 16], error)) {
+                    clear_progress_line();
+                    std::cerr << "error: " << error << "\n";
+                    failed = true;
+                }
+                n += run;
+            }
+        }
+        const double scaled = static_cast<double>(batches) * adapt_scale(elapsed_ms);
+        batches = static_cast<uint32_t>(std::clamp(scaled + 0.5, 1.0, 65536.0));
+        report(false);
+    }
+
+    report(true);
+    const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    std::fprintf(stderr, "\n%u match(es) in %s, %.3e addresses checked\n", found, format_duration(elapsed).c_str(), checked);
+    secure_wipe(scalars.data(), scalars.size());
+    return (found > 0 && !failed) ? 0 : 1;
+}
+
+int run_mnemonic_mode(const EthOptions& options, const Pattern& pattern, const std::string& passphrase, double expected_attempts)
+{
+    std::string error;
+    EthMnemonicParams params;
+    if (!eth_make_mnemonic_params(options.words, passphrase, pattern.target, params, error)) {
+        std::cerr << "error: " << error << "\n";
+        return 2;
+    }
+    if (!gpu_eth_mnemonic_prepare(kMaxMnemonicBatch, params.entropy_len, error)) {
+        std::cerr << "error: " << error << "\n";
+        return 1;
+    }
+    if (!eth_gpu_mnemonic_self_test(error)) {
+        std::cerr << "error: GPU self-test failed: " << error << "\n";
+        return 1;
+    }
+    std::printf("self-test    : passed\n\n");
+    std::fflush(stdout);
+
+    const bool passphrase_used = !passphrase.empty();
+    std::vector<uint8_t> entropy(static_cast<size_t>(kMaxMnemonicBatch) * params.entropy_len);
+    const auto start = std::chrono::steady_clock::now();
+    auto last_report = start;
+    double checked = 0.0;
+    uint32_t count = 1024;
+    uint32_t found = 0;
+    bool failed = false;
+    std::vector<uint32_t> hits;
+
+    auto report = [&](bool force) {
+        const auto now = std::chrono::steady_clock::now();
+        if (!force && now - last_report < std::chrono::seconds(1)) {
+            return;
+        }
+        last_report = now;
+        const double elapsed = std::chrono::duration<double>(now - start).count();
+        const double rate = elapsed > 0.0 ? checked / elapsed : 0.0;
+        const double eta = rate > 0.0 ? expected_attempts / rate : 0.0;
+        std::fprintf(stderr, "\r[%s] %s | %.3e checked | ~%s per match expected   ", format_duration(elapsed).c_str(),
+                     format_rate(rate).c_str(), checked, format_duration(eta).c_str());
+    };
+
+    while (!g_stop.load() && found < options.count && !failed) {
+        secure_random(entropy.data(), static_cast<size_t>(count) * params.entropy_len);
+        uint32_t total_hits = 0;
+        const auto launch_start = std::chrono::steady_clock::now();
+        if (!gpu_eth_mnemonic_run(entropy.data(), count, params, hits, total_hits, error)) {
+            clear_progress_line();
+            std::cerr << "error: " << error << "\n";
+            failed = true;
+            break;
+        }
+        const double elapsed_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - launch_start).count();
+        checked += count;
+        for (uint32_t index : hits) {
+            if (found >= options.count) {
+                break;
+            }
+            if (index >= count) {
+                continue;
+            }
+            std::string phrase;
+            uint8_t key[32];
+            EthAddress address;
+            if (eth_mnemonic_derive(&entropy[static_cast<size_t>(index) * params.entropy_len], params, phrase, key, address) &&
+                pattern_matches(pattern, address)) {
+                ++found;
+                emit_result(options, passphrase_used, found, address, key, &phrase);
+            } else {
+                clear_progress_line();
+                std::cerr << "warning: discarded a GPU result that failed CPU verification\n";
+            }
+            secure_wipe(key, sizeof(key));
+            secure_wipe(&phrase[0], phrase.size());
+        }
+        secure_wipe(entropy.data(), static_cast<size_t>(count) * params.entropy_len);
+        const double scaled = static_cast<double>(count) * adapt_scale(elapsed_ms);
+        count = static_cast<uint32_t>(std::clamp(scaled, 256.0, static_cast<double>(kMaxMnemonicBatch)));
+        report(false);
+    }
+
+    report(true);
+    const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    std::fprintf(stderr, "\n%u match(es) in %s, %.3e mnemonics checked\n", found, format_duration(elapsed).c_str(), checked);
+    secure_wipe(entropy.data(), entropy.size());
+    return (found > 0 && !failed) ? 0 : 1;
+}
+
+bool ask_passphrase(std::string& passphrase, std::string& error)
+{
+    std::string again;
+    if (!read_secret_line("Passphrase (empty for none): ", passphrase, error)) {
+        return false;
+    }
+    if (!read_secret_line("Repeat passphrase: ", again, error)) {
+        return false;
+    }
+    const bool same = passphrase == again;
+    secure_wipe(&again[0], again.size());
+    if (!same) {
+        error = "the passphrases do not match";
+        return false;
+    }
+    return true;
+}
+
+}
+
+int eth_main(const std::vector<std::string>& args)
+{
+    EthOptions options;
+    std::string error;
+    if (!parse_eth_options(args, options, error)) {
+        std::cerr << "error: " << error << "\n\n";
+        print_eth_usage(std::cerr);
+        return 2;
+    }
+    if (options.help) {
+        print_eth_usage(std::cout);
+        return 0;
+    }
+
+    Pattern pattern;
+    if (!parse_pattern(options.pattern, pattern, error)) {
+        std::cerr << "error: " << error << "\n";
+        return 2;
+    }
+
+    std::string passphrase;
+    if (options.mode == EthMode::Mnemonic) {
+        if (options.ask_passphrase) {
+            if (!ask_passphrase(passphrase, error)) {
+                std::cerr << "error: " << error << "\n";
+                return 2;
+            }
+        } else if (options.passphrase_set) {
+            passphrase = options.passphrase;
+            std::cerr << "warning: a passphrase given on the command line may be stored in your shell history; "
+                         "--ask-passphrase avoids that\n";
+        }
+        EthMnemonicParams probe;
+        if (!eth_make_mnemonic_params(options.words, passphrase, pattern.target, probe, error)) {
+            std::cerr << "error: " << error << "\n";
+            secure_wipe(&passphrase[0], passphrase.size());
+            return 2;
+        }
+    }
+
+    if (!secure_random_self_check()) {
+        std::cerr << "error: the operating system random number generator failed its sanity check\n";
+        return 1;
+    }
+    if (!bip39_words_ok(error)) {
+        std::cerr << "error: " << error << "\n";
+        return 1;
+    }
+    if (!eth_cpu_self_test(error)) {
+        std::cerr << "error: CPU self-test failed: " << error << "\n";
+        return 1;
+    }
+
+    GpuInfo gpu_info;
+    if (!gpu_eth_init(options.device, gpu_info, error)) {
+        std::cerr << "error: " << error << "\n";
+        secure_wipe(&passphrase[0], passphrase.size());
+        return 1;
+    }
+
+    const double expected_attempts = std::ldexp(1.0, 4 * pattern.fixed_digits);
+    std::printf("device       : %s (sm_%d%d, %d multiprocessors)\n", gpu_info.name.c_str(), gpu_info.major, gpu_info.minor,
+                gpu_info.multiprocessors);
+    if (options.mode == EthMode::Key) {
+        std::printf("mode         : private key\n");
+    } else {
+        std::printf("mode         : mnemonic, %u words, %s\n", options.words, passphrase.empty() ? "no passphrase" : "with passphrase");
+        std::printf("path         : %s\n", kDerivationPath);
+    }
+    std::printf("pattern      : 0x%s\n", pattern.display.c_str());
+    std::printf("fixed digits : %d (about %.3e addresses per match)\n", pattern.fixed_digits, expected_attempts);
+    std::fflush(stdout);
+
+    std::signal(SIGINT, handle_signal);
+    std::signal(SIGTERM, handle_signal);
+
+    int result;
+    if (options.mode == EthMode::Key) {
+        result = run_key_mode(options, pattern, gpu_info, expected_attempts);
+    } else {
+        result = run_mnemonic_mode(options, pattern, passphrase, expected_attempts);
+    }
+    gpu_eth_shutdown();
+    secure_wipe(&passphrase[0], passphrase.size());
+    return result;
+}

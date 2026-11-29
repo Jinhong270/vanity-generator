@@ -95,8 +95,15 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="bip39_words.cpp" />
     <ClCompile Include="cli.cpp" />
+    <ClCompile Include="console.cpp" />
     <ClCompile Include="ed25519.cpp" />
+    <ClCompile Include="eth_cli.cpp" />
+    <ClCompile Include="eth_host.cpp" />
+    <ClCompile Include="eth_main.cpp" />
+    <ClCompile Include="eth_selftest.cpp" />
+    <ClCompile Include="gpg_main.cpp" />
     <ClCompile Include="hash.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="openpgp.cpp" />
@@ -104,17 +111,32 @@
     <ClCompile Include="secure.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="bip39_words.h" />
     <ClInclude Include="cli.h" />
+    <ClInclude Include="console.h" />
     <ClInclude Include="ed25519.h" />
+    <ClInclude Include="eth_cli.h" />
+    <ClInclude Include="eth_host.h" />
+    <ClInclude Include="eth_main.h" />
+    <ClInclude Include="eth_search.h" />
+    <ClInclude Include="eth_selftest.h" />
+    <ClInclude Include="gpg_main.h" />
     <ClInclude Include="gpu.h" />
+    <ClInclude Include="gpu_eth.h" />
     <ClInclude Include="hash.h" />
+    <ClInclude Include="keccak.h" />
+    <ClInclude Include="mnemonic_core.h" />
     <ClInclude Include="openpgp.h" />
     <ClInclude Include="pattern.h" />
+    <ClInclude Include="secp256k1.h" />
     <ClInclude Include="secure.h" />
     <ClInclude Include="sha1_search.h" />
+    <ClInclude Include="sha2.h" />
+    <ClInclude Include="vg_common.h" />
   </ItemGroup>
   <ItemGroup>
     <CudaCompile Include="gpu.cu" />
+    <CudaCompile Include="gpu_eth.cu" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

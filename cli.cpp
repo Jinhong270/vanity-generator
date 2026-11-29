@@ -290,9 +290,9 @@ bool parse_options(const std::vector<std::string>& args, Options& options, std::
     return true;
 }
 
-void print_usage(std::ostream& out)
+void print_gpg_usage(std::ostream& out)
 {
-    out << "Usage: vanity-generator --pattern <pattern> [options]\n"
+    out << "Usage: vanity-generator gpg --pattern <pattern> [options]\n"
            "\n"
            "Searches for an Ed25519 OpenPGP key (GnuPG compatible, v4) whose fingerprint\n"
            "matches a pattern. The key creation time is part of the fingerprint, so the\n"
