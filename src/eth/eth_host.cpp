@@ -3,7 +3,7 @@
 #include <cstring>
 
 #include "bip39_words.h"
-#include "secure.h"
+#include "../common/secure.h"
 
 namespace {
 
@@ -291,7 +291,55 @@ std::string eth_checksum_address(const EthAddress& address)
     return out;
 }
 
-bool eth_make_mnemonic_params(uint32_t words, const std::string& passphrase, const Sha1Target& target, EthMnemonicParams& params,
+EthTarget eth_make_target(const Pattern& pattern, bool case_sensitive)
+{
+    EthTarget target = EthTarget{};
+    target.nibbles = pattern.target;
+    if (case_sensitive) {
+        for (size_t i = 0; i < pattern.cased.size() && i < 40; ++i) {
+            const char c = pattern.cased[i];
+            if (c >= 'a' && c <= 'f') {
+                target.case_mask |= 1ull << i;
+            } else if (c >= 'A' && c <= 'F') {
+                target.case_mask |= 1ull << i;
+                target.case_upper |= 1ull << i;
+            }
+        }
+    }
+    return target;
+}
+
+uint32_t eth_case_letters(const EthTarget& target)
+{
+    uint32_t count = 0;
+    for (uint64_t mask = target.case_mask; mask != 0; mask &= mask - 1) {
+        ++count;
+    }
+    return count;
+}
+
+bool eth_address_matches(const Pattern& pattern, const EthTarget& target, const EthAddress& address)
+{
+    if (!pattern_matches(pattern, address)) {
+        return false;
+    }
+    if (target.case_mask == 0) {
+        return true;
+    }
+    const std::string checksum = eth_checksum_address(address);
+    for (size_t i = 0; i < 40; ++i) {
+        if (((target.case_mask >> i) & 1ull) == 0) {
+            continue;
+        }
+        const bool upper = checksum[2 + i] >= 'A' && checksum[2 + i] <= 'F';
+        if (upper != (((target.case_upper >> i) & 1ull) != 0)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool eth_make_mnemonic_params(uint32_t words, const std::string& passphrase, const EthTarget& target, EthMnemonicParams& params,
                               std::string& error)
 {
     if (words != 12 && words != 24) {

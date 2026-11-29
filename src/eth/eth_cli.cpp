@@ -29,14 +29,13 @@ std::string strip_hex_prefix(const std::string& s)
     return s;
 }
 
-bool normalize_hex(std::string& s, const char* name, std::string& error)
+bool check_hex(const std::string& s, const char* name, std::string& error)
 {
-    for (char& c : s) {
+    for (char c : s) {
         if (!std::isxdigit(static_cast<unsigned char>(c))) {
             error = std::string("--") + name + " may only contain hexadecimal digits";
             return false;
         }
-        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
     }
     return true;
 }
@@ -61,8 +60,8 @@ bool compose_pattern(EthOptions& options, std::string& error)
         error = "use either --pattern or --prefix/--middle/--suffix, not both";
         return false;
     }
-    if (!normalize_hex(options.prefix, "prefix", error) || !normalize_hex(options.middle, "middle", error) ||
-        !normalize_hex(options.suffix, "suffix", error)) {
+    if (!check_hex(options.prefix, "prefix", error) || !check_hex(options.middle, "middle", error) ||
+        !check_hex(options.suffix, "suffix", error)) {
         return false;
     }
     const long p = static_cast<long>(options.prefix.size());
@@ -179,6 +178,8 @@ bool parse_eth_options(const std::vector<std::string>& args, EthOptions& options
             }
         } else if (arg == "--hide-secret") {
             options.hide_secret = true;
+        } else if (arg == "--case-sensitive") {
+            options.case_sensitive = true;
         } else if (arg == "--count") {
             if (!take(text)) {
                 return false;
@@ -251,9 +252,10 @@ void print_eth_usage(std::ostream& out)
            "             optionally protected by a passphrase, derived at m/44'/60'/0'/0/0\n"
            "             (the first account of MetaMask and most other wallets; much slower)\n"
            "\n"
-           "Pattern: hexadecimal digits and '*'. Case does not matter. A single run of '*' is\n"
-           "stretched to fill the 40 digits; otherwise the pattern must be exactly 40 characters\n"
-           "and each '*' then stands for one digit. A leading 0x is ignored.\n"
+           "Pattern: hexadecimal digits and '*'. A single run of '*' is stretched to fill the 40\n"
+           "digits; otherwise the pattern must be exactly 40 characters and each '*' then stands\n"
+           "for one digit. A leading 0x is ignored. By default the case of the letters is ignored;\n"
+           "with --case-sensitive it must match the EIP-55 checksum casing that wallets display.\n"
            "  8888*            address starts with 0x8888\n"
            "  *6666            address ends with 0x...6666\n"
            "  8888*6666        fixed start and fixed end\n"
@@ -271,6 +273,8 @@ void print_eth_usage(std::ostream& out)
            "  --passphrase <t>   BIP39 passphrase, printable ASCII only (mnemonic mode); it can end up\n"
            "                     in your shell history, so --ask-passphrase is safer\n"
            "  --ask-passphrase   type the passphrase without echo (mnemonic mode)\n"
+           "  --case-sensitive   also match the upper and lower case of the pattern letters against the\n"
+           "                     EIP-55 checksum casing; every letter doubles the expected work\n"
            "  --count <n>        number of matching addresses to find, default 1\n"
            "  --device <n>       CUDA device index, default 0\n"
            "  --threads <n>      CPU threads for generating start keys (key mode), default all\n"
@@ -281,5 +285,6 @@ void print_eth_usage(std::ostream& out)
            "Examples:\n"
            "  vanity-generator eth --prefix 8888 --suffix 6666 --output vanity.secret --hide-secret\n"
            "  vanity-generator eth --prefix 888 --middle DEAD --middle-at 18 --suffix 666\n"
+           "  vanity-generator eth --case-sensitive --prefix AbC --suffix dEf\n"
            "  vanity-generator eth --mode mnemonic --words 24 --ask-passphrase \"*CAFE\" --output vanity.secret\n";
 }

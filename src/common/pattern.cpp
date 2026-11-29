@@ -17,10 +17,12 @@ int hex_value(char c)
 bool parse_pattern(const std::string& text, Pattern& out, std::string& error)
 {
     std::string s;
+    std::string raw;
     for (char ch : text) {
         if (ch == ' ' || ch == ':') {
             continue;
         }
+        raw.push_back(ch);
         s.push_back(static_cast<char>(std::toupper(static_cast<unsigned char>(ch))));
     }
     if (s.empty()) {
@@ -41,6 +43,7 @@ bool parse_pattern(const std::string& text, Pattern& out, std::string& error)
     }
 
     std::string expanded;
+    std::string expanded_raw;
     if (runs == 1) {
         const size_t first = s.find('*');
         size_t end = first;
@@ -54,8 +57,10 @@ bool parse_pattern(const std::string& text, Pattern& out, std::string& error)
             return false;
         }
         expanded = head + std::string(40 - head.size() - tail.size(), '*') + tail;
+        expanded_raw = raw.substr(0, first) + std::string(40 - head.size() - tail.size(), '*') + raw.substr(end);
     } else if (s.size() == 40) {
         expanded = s;
+        expanded_raw = raw;
     } else if (runs == 0) {
         error = "a pattern without '*' must be exactly 40 digits; use 'ABCD*' for a prefix or '*ABCD' for a suffix";
         return false;
@@ -81,6 +86,7 @@ bool parse_pattern(const std::string& text, Pattern& out, std::string& error)
         return false;
     }
     out.display = expanded;
+    out.cased = expanded_raw;
     return true;
 }
 

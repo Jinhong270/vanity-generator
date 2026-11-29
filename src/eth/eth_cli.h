@@ -24,6 +24,7 @@ struct EthOptions {
     unsigned threads = 0;
     std::string output;
     bool hide_secret = false;
+    bool case_sensitive = false;
     bool help = false;
 };
 

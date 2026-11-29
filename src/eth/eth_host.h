@@ -6,7 +6,8 @@
 #include <vector>
 
 #include "eth_search.h"
-#include "hash.h"
+#include "../common/hash.h"
+#include "../common/pattern.h"
 
 using EthAddress = Sha1Digest;
 
@@ -28,7 +29,11 @@ std::string eth_checksum_address(const EthAddress& address);
 std::string eth_hex_lower(const uint8_t* data, size_t size);
 bool eth_hex_decode(const std::string& text, std::vector<uint8_t>& out);
 
-bool eth_make_mnemonic_params(uint32_t words, const std::string& passphrase, const Sha1Target& target, EthMnemonicParams& params,
+EthTarget eth_make_target(const Pattern& pattern, bool case_sensitive);
+uint32_t eth_case_letters(const EthTarget& target);
+bool eth_address_matches(const Pattern& pattern, const EthTarget& target, const EthAddress& address);
+
+bool eth_make_mnemonic_params(uint32_t words, const std::string& passphrase, const EthTarget& target, EthMnemonicParams& params,
                               std::string& error);
 bool eth_mnemonic_derive(const uint8_t* entropy, const EthMnemonicParams& params, std::string& phrase, uint8_t key[32],
                          EthAddress& address);

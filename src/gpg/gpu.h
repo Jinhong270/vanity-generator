@@ -4,20 +4,14 @@
 #include <string>
 #include <vector>
 
-#include "sha1_search.h"
+#include "../common/gpu_info.h"
+#include "../common/sha1_search.h"
 
 constexpr uint32_t kGpuMaxKeys = 512;
 
 struct GpuHit {
     uint32_t key;
     uint32_t timestamp;
-};
-
-struct GpuInfo {
-    std::string name;
-    int major = 0;
-    int minor = 0;
-    int multiprocessors = 0;
 };
 
 bool gpu_init(int device, GpuInfo& info, std::string& error);

@@ -17,13 +17,14 @@
 #include <utility>
 #include <vector>
 
-#include "cli.h"
+#include "../common/format.h"
+#include "gpg_cli.h"
 #include "ed25519.h"
 #include "gpu.h"
 #include "openpgp.h"
-#include "pattern.h"
-#include "secure.h"
-#include "sha1_search.h"
+#include "../common/pattern.h"
+#include "../common/secure.h"
+#include "../common/sha1_search.h"
 
 namespace {
 

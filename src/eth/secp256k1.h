@@ -1,6 +1,6 @@
 #pragma once
 
-#include "vg_common.h"
+#include "../common/vg_common.h"
 
 struct U256 {
     uint32_t v[8];

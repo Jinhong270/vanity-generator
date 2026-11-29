@@ -10,10 +10,10 @@
 #include <shellapi.h>
 #endif
 
-#include "cli.h"
-#include "eth_cli.h"
-#include "eth_main.h"
-#include "gpg_main.h"
+#include "gpg/gpg_cli.h"
+#include "eth/eth_cli.h"
+#include "eth/eth_main.h"
+#include "gpg/gpg_main.h"
 
 namespace {
 

@@ -23,6 +23,16 @@ vanity-generator eth --mode mnemonic --words 24 --ask-passphrase "*CAFE" --outpu
 vanity-generator gpg --prefix 8888 --suffix 6666 --uid "Alice <alice@example.org>" --output alice.asc --hide-secret
 ```
 
+## Project layout
+
+```
+src/main.cpp          command dispatcher (gpg, eth, help)
+src/common/           shared code: secure random numbers, hashing, pattern parser, console input, formatting
+src/gpg/              OpenPGP generator: Ed25519, key packets, CUDA kernel, command line
+src/eth/              Ethereum generator: secp256k1, Keccak-256, BIP39/BIP32, CUDA kernels, command line, self-tests
+tools/verify_eth.py   independent verifier for Ethereum results
+```
+
 ## Requirements
 
 - Windows 10 or 11, x64
@@ -66,7 +76,7 @@ Mnemonic options:
 
 ### Patterns
 
-A pattern consists of hexadecimal digits (case does not matter) and `*`. A single run of `*` is stretched to fill the 40 digits; a pattern with several `*` groups must be exactly 40 characters long and each `*` then stands for one digit. A leading `0x` is accepted and ignored. Put patterns that contain `*` in quotes.
+A pattern consists of hexadecimal digits and `*`. A single run of `*` is stretched to fill the 40 digits; a pattern with several `*` groups must be exactly 40 characters long and each `*` then stands for one digit. A leading `0x` is accepted and ignored. Put patterns that contain `*` in quotes.
 
 | You want | Command |
 | --- | --- |
@@ -80,6 +90,14 @@ A pattern consists of hexadecimal digits (case does not matter) and `*`. A singl
 
 `--middle-at` counts the 40 digits after `0x` starting at 0, so `--middle-at 18` puts the first middle digit at the 19th position.
 
+### Letter case (EIP-55)
+
+Wallets and block explorers show an address with mixed upper and lower case letters, for example `0xaBC3958eB3228aa27a9F9372a818102D723AdD00`. The casing is only a checksum (EIP-55) and has no meaning for the network.
+
+- By default the case of the letters in your pattern is ignored: `abc*`, `ABC*` and `AbC*` all find the same addresses, and the casing of the address that the program prints is whatever its checksum says.
+- With `--case-sensitive` the case of every letter `a` to `f` in your pattern must also match the checksum casing. `eth --case-sensitive "abc*"` only finds addresses that wallets show as `0xabc...`, and `eth --case-sensitive --prefix AbC` only finds addresses that start with `0xAbC`. Digits and `*` are not affected.
+- Every letter in a case-sensitive pattern halves the chance of a match, so each one doubles the expected work. The start-up banner shows the number of letters and the resulting expected work.
+
 ### Options
 
 | Option | Description |
@@ -87,6 +105,7 @@ A pattern consists of hexadecimal digits (case does not matter) and `*`. A singl
 | `--pattern <text>` | address pattern, may also be given as the first argument |
 | `--prefix <hex>`, `--middle <hex>`, `--suffix <hex>` | alternative to `--pattern` |
 | `--middle-at <n>` | position of the first middle digit, 0 to 39, default centered |
+| `--case-sensitive` | also match the case of the pattern letters against the EIP-55 checksum casing, default off |
 | `--mode <key\|mnemonic>` | candidate type, default `key` |
 | `--words <12\|24>` | phrase length, default 12 (mnemonic mode) |
 | `--passphrase <text>` | BIP39 passphrase (mnemonic mode) |
@@ -104,6 +123,7 @@ Examples:
 ```
 vanity-generator eth --prefix 8888 --suffix 6666 --output vanity.secret --hide-secret
 vanity-generator eth --prefix 888 --middle DEAD --middle-at 18 --suffix 666 --count 3
+vanity-generator eth --case-sensitive --prefix AbC --suffix dEf --output vanity.secret --hide-secret
 vanity-generator eth --mode mnemonic --words 12 "*CAFE" --output vanity.secret
 vanity-generator eth --mode mnemonic --words 24 --ask-passphrase --prefix 8888 --output vanity.secret --hide-secret
 ```
@@ -140,7 +160,7 @@ Then send a small test amount first and make sure you can move it out again.
 
 ### Difficulty
 
-Every additional fixed digit multiplies the expected work by 16, so the expected number of candidates per match is `16^n` for `n` fixed digits (`n` counts the digits of prefix, middle and suffix together).
+Every additional fixed digit multiplies the expected work by 16, so the expected number of candidates per match is `16^n` for `n` fixed digits (`n` counts the digits of prefix, middle and suffix together). With `--case-sensitive` every letter among them doubles it again: `16^n * 2^L` for `L` letters.
 
 | Fixed digits | Candidates per match |
 | --- | --- |

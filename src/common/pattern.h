@@ -9,6 +9,7 @@ struct Pattern {
     Sha1Target target;
     int fixed_digits;
     std::string display;
+    std::string cased;
 };
 
 bool parse_pattern(const std::string& text, Pattern& out, std::string& error);

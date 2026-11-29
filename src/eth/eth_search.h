@@ -5,14 +5,31 @@
 constexpr int kEthBatch = 128;
 constexpr uint32_t kEthMaxSaltBlocks = 3;
 
+struct EthTarget {
+    Sha1Target nibbles;
+    uint64_t case_mask;
+    uint64_t case_upper;
+};
+
 struct EthMnemonicParams {
     uint32_t entropy_len;
     uint32_t salt_blocks;
     uint64_t salt[kEthMaxSaltBlocks][16];
-    Sha1Target target;
+    EthTarget target;
 };
 
-VG_HOST_DEVICE uint32_t eth_key_batch(Fe& px, Fe& py, const uint32_t* multiples, const Sha1Target& target)
+VG_HOST_DEVICE bool eth_target_hit(const uint32_t words[5], const EthTarget& target)
+{
+    if (!sha1_target_hit(words, target.nibbles)) {
+        return false;
+    }
+    if (target.case_mask == 0ull) {
+        return true;
+    }
+    return ((eth_checksum_upper_bits(words) ^ target.case_upper) & target.case_mask) == 0ull;
+}
+
+VG_HOST_DEVICE uint32_t eth_key_batch(Fe& px, Fe& py, const uint32_t* multiples, const EthTarget& target)
 {
     Fe prefix[kEthBatch];
     const Fe one = u256_from_u32(1u);
@@ -65,7 +82,7 @@ VG_HOST_DEVICE uint32_t eth_key_batch(Fe& px, Fe& py, const uint32_t* multiples,
         fe_sub(ry, ry, py);
         uint32_t words[5];
         keccak_address_words(rx, ry, words);
-        if (sha1_target_hit(words, target)) {
+        if (eth_target_hit(words, target)) {
             hit = static_cast<uint32_t>(i + 1);
         }
         if (i == kEthBatch - 1) {
@@ -78,7 +95,7 @@ VG_HOST_DEVICE uint32_t eth_key_batch(Fe& px, Fe& py, const uint32_t* multiples,
     return hit;
 }
 
-VG_HOST_DEVICE uint32_t eth_key_thread(uint32_t* point, uint32_t batches, const uint32_t* multiples, const Sha1Target& target)
+VG_HOST_DEVICE uint32_t eth_key_thread(uint32_t* point, uint32_t batches, const uint32_t* multiples, const EthTarget& target)
 {
     Fe px;
     Fe py;

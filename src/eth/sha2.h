@@ -1,6 +1,6 @@
 #pragma once
 
-#include "vg_common.h"
+#include "../common/vg_common.h"
 
 VG_HOST_DEVICE uint64_t sha_rotr64(uint64_t x, int n)
 {
