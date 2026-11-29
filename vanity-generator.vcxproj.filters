@@ -19,10 +19,31 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="bip39_words.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="cli.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="console.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ed25519.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="eth_cli.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="eth_host.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="eth_main.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="eth_selftest.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="gpg_main.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="hash.cpp">
@@ -42,16 +63,49 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="bip39_words.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="cli.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="console.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ed25519.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="eth_cli.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="eth_host.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="eth_main.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="eth_search.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="eth_selftest.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="gpg_main.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="gpu.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="gpu_eth.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="hash.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="keccak.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="mnemonic_core.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="openpgp.h">
@@ -60,15 +114,27 @@
     <ClInclude Include="pattern.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="secp256k1.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="secure.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="sha1_search.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="sha2.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="vg_common.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <CudaCompile Include="gpu.cu">
+      <Filter>CUDA Files</Filter>
+    </CudaCompile>
+    <CudaCompile Include="gpu_eth.cu">
       <Filter>CUDA Files</Filter>
     </CudaCompile>
   </ItemGroup>

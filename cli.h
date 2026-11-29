@@ -22,7 +22,7 @@ struct Options {
 };
 
 bool parse_options(const std::vector<std::string>& args, Options& options, std::string& error);
-void print_usage(std::ostream& out);
+void print_gpg_usage(std::ostream& out);
 bool parse_time(const std::string& text, uint32_t& out);
 std::string format_time(uint32_t timestamp);
 std::string format_duration(double seconds);

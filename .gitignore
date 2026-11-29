@@ -344,7 +344,7 @@ ASALocalRun/
 # NVidia Nsight GPU debugger configuration file
 *.nvuser
 
-# MFractors (Xamarin productivity tool) working folder
+# MFractors (Xamarin Studio) working folder
 .mfractor/
 
 # Local History for Visual Studio
@@ -361,3 +361,11 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# Generated secrets: private keys, recovery phrases and anything written with --output.
+# Never commit these files.
+*.asc
+*.gpg
+*.secret
+*.secret.txt
+*.key

@@ -2,5 +2,5 @@
   <Configurations>
     <Platform Name="x64" />
   </Configurations>
-  <Project Path="vanity-generator.vcxproj" />
+  <Project Path="vanity-generator.vcxproj" Id="0cac63a7-83a5-4eb7-8bce-b2a932f3f92b" />
 </Solution>
