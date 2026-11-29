@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-#include "sha1_search.h"
+#include "../common/sha1_search.h"
 
 namespace {
 

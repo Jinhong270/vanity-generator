@@ -1,141 +1,170 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
-    <Filter Include="Source Files">
-      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A2FF}</UniqueIdentifier>
-      <Extensions>cpp;c;cc;cxx;c++;cppm;ixx;def;odl;idl;hpj;bat;asm;asmx</Extensions>
-    </Filter>
-    <Filter Include="Header Files">
-      <UniqueIdentifier>{93995380-89BD-4b04-88EB-625FBE52EBFB}</UniqueIdentifier>
-      <Extensions>h;hh;hpp;hxx;h++;hm;inl;inc;ipp;xsd</Extensions>
-    </Filter>
-    <Filter Include="Resource Files">
-      <UniqueIdentifier>{67DA6AB6-F800-4c08-8B7A-83BB121AAD01}</UniqueIdentifier>
-      <Extensions>rc;ico;cur;bmp;dlg;rc2;rct;bin;rgs;gif;jpg;jpeg;jpe;resx;tiff;tif;png;wav;mfcribbon-ms</Extensions>
-    </Filter>
     <Filter Include="CUDA Files">
-      <UniqueIdentifier>{9B7F2C0E-5B1D-4C58-9D0A-3E6A4B7C1F52}</UniqueIdentifier>
+      <UniqueIdentifier>{65E4863D-B258-5166-9508-78A7EF587D9D}</UniqueIdentifier>
       <Extensions>cu;cuh</Extensions>
     </Filter>
+    <Filter Include="CUDA Files\eth">
+      <UniqueIdentifier>{53A4517D-92E6-5DEB-A0CA-559F6C80BBEF}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="CUDA Files\gpg">
+      <UniqueIdentifier>{2551474E-4CDF-5186-9A28-41454EE54648}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Header Files">
+      <UniqueIdentifier>{C4E07D03-FEAA-58CF-B4C5-C12EC2787705}</UniqueIdentifier>
+      <Extensions>h;hh;hpp;hxx;h++;hm;inl;inc;ipp;xsd</Extensions>
+    </Filter>
+    <Filter Include="Header Files\common">
+      <UniqueIdentifier>{21048B95-2CD1-56A9-B08E-1251127F2FE6}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Header Files\eth">
+      <UniqueIdentifier>{AFC12563-F814-5026-A53A-F7CF73D74F2A}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Header Files\gpg">
+      <UniqueIdentifier>{BFF4A6C2-A73E-5E58-B4E2-216EFBC7AAA0}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{A28293BF-3E6B-5AA2-8FEE-C2F01AA66FC3}</UniqueIdentifier>
+      <Extensions>cpp;c;cc;cxx;c++;cppm;ixx;def;odl;idl;hpj;bat;asm;asmx</Extensions>
+    </Filter>
+    <Filter Include="Source Files\common">
+      <UniqueIdentifier>{BCD60D01-AE15-5577-BC69-F668F5D096F3}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\eth">
+      <UniqueIdentifier>{26F0B077-3767-5D8E-AF98-1413B3C6D2C1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\gpg">
+      <UniqueIdentifier>{D96DBA06-563E-5FDB-B994-385CB8B8977E}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="bip39_words.cpp">
+    <ClCompile Include="src\main.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="cli.cpp">
-      <Filter>Source Files</Filter>
+    <ClCompile Include="src\common\console.cpp">
+      <Filter>Source Files\common</Filter>
     </ClCompile>
-    <ClCompile Include="console.cpp">
-      <Filter>Source Files</Filter>
+    <ClCompile Include="src\common\format.cpp">
+      <Filter>Source Files\common</Filter>
     </ClCompile>
-    <ClCompile Include="ed25519.cpp">
-      <Filter>Source Files</Filter>
+    <ClCompile Include="src\common\hash.cpp">
+      <Filter>Source Files\common</Filter>
     </ClCompile>
-    <ClCompile Include="eth_cli.cpp">
-      <Filter>Source Files</Filter>
+    <ClCompile Include="src\common\pattern.cpp">
+      <Filter>Source Files\common</Filter>
     </ClCompile>
-    <ClCompile Include="eth_host.cpp">
-      <Filter>Source Files</Filter>
+    <ClCompile Include="src\common\secure.cpp">
+      <Filter>Source Files\common</Filter>
     </ClCompile>
-    <ClCompile Include="eth_main.cpp">
-      <Filter>Source Files</Filter>
+    <ClCompile Include="src\gpg\ed25519.cpp">
+      <Filter>Source Files\gpg</Filter>
     </ClCompile>
-    <ClCompile Include="eth_selftest.cpp">
-      <Filter>Source Files</Filter>
+    <ClCompile Include="src\gpg\gpg_cli.cpp">
+      <Filter>Source Files\gpg</Filter>
     </ClCompile>
-    <ClCompile Include="gpg_main.cpp">
-      <Filter>Source Files</Filter>
+    <ClCompile Include="src\gpg\gpg_main.cpp">
+      <Filter>Source Files\gpg</Filter>
     </ClCompile>
-    <ClCompile Include="hash.cpp">
-      <Filter>Source Files</Filter>
+    <ClCompile Include="src\gpg\openpgp.cpp">
+      <Filter>Source Files\gpg</Filter>
     </ClCompile>
-    <ClCompile Include="main.cpp">
-      <Filter>Source Files</Filter>
+    <ClCompile Include="src\eth\bip39_words.cpp">
+      <Filter>Source Files\eth</Filter>
     </ClCompile>
-    <ClCompile Include="openpgp.cpp">
-      <Filter>Source Files</Filter>
+    <ClCompile Include="src\eth\eth_cli.cpp">
+      <Filter>Source Files\eth</Filter>
     </ClCompile>
-    <ClCompile Include="pattern.cpp">
-      <Filter>Source Files</Filter>
+    <ClCompile Include="src\eth\eth_host.cpp">
+      <Filter>Source Files\eth</Filter>
     </ClCompile>
-    <ClCompile Include="secure.cpp">
-      <Filter>Source Files</Filter>
+    <ClCompile Include="src\eth\eth_main.cpp">
+      <Filter>Source Files\eth</Filter>
+    </ClCompile>
+    <ClCompile Include="src\eth\eth_selftest.cpp">
+      <Filter>Source Files\eth</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="bip39_words.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\common\console.h">
+      <Filter>Header Files\common</Filter>
     </ClInclude>
-    <ClInclude Include="cli.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\common\format.h">
+      <Filter>Header Files\common</Filter>
     </ClInclude>
-    <ClInclude Include="console.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\common\gpu_info.h">
+      <Filter>Header Files\common</Filter>
     </ClInclude>
-    <ClInclude Include="ed25519.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\common\hash.h">
+      <Filter>Header Files\common</Filter>
     </ClInclude>
-    <ClInclude Include="eth_cli.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\common\pattern.h">
+      <Filter>Header Files\common</Filter>
     </ClInclude>
-    <ClInclude Include="eth_host.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\common\secure.h">
+      <Filter>Header Files\common</Filter>
     </ClInclude>
-    <ClInclude Include="eth_main.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\common\sha1_search.h">
+      <Filter>Header Files\common</Filter>
     </ClInclude>
-    <ClInclude Include="eth_search.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\common\vg_common.h">
+      <Filter>Header Files\common</Filter>
     </ClInclude>
-    <ClInclude Include="eth_selftest.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\gpg\ed25519.h">
+      <Filter>Header Files\gpg</Filter>
     </ClInclude>
-    <ClInclude Include="gpg_main.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\gpg\gpg_cli.h">
+      <Filter>Header Files\gpg</Filter>
     </ClInclude>
-    <ClInclude Include="gpu.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\gpg\gpg_main.h">
+      <Filter>Header Files\gpg</Filter>
     </ClInclude>
-    <ClInclude Include="gpu_eth.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\gpg\gpu.h">
+      <Filter>Header Files\gpg</Filter>
     </ClInclude>
-    <ClInclude Include="hash.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\gpg\openpgp.h">
+      <Filter>Header Files\gpg</Filter>
     </ClInclude>
-    <ClInclude Include="keccak.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\eth\bip39_words.h">
+      <Filter>Header Files\eth</Filter>
     </ClInclude>
-    <ClInclude Include="mnemonic_core.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\eth\eth_cli.h">
+      <Filter>Header Files\eth</Filter>
     </ClInclude>
-    <ClInclude Include="openpgp.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\eth\eth_host.h">
+      <Filter>Header Files\eth</Filter>
     </ClInclude>
-    <ClInclude Include="pattern.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\eth\eth_main.h">
+      <Filter>Header Files\eth</Filter>
     </ClInclude>
-    <ClInclude Include="secp256k1.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\eth\eth_search.h">
+      <Filter>Header Files\eth</Filter>
     </ClInclude>
-    <ClInclude Include="secure.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\eth\eth_selftest.h">
+      <Filter>Header Files\eth</Filter>
     </ClInclude>
-    <ClInclude Include="sha1_search.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\eth\gpu_eth.h">
+      <Filter>Header Files\eth</Filter>
     </ClInclude>
-    <ClInclude Include="sha2.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\eth\keccak.h">
+      <Filter>Header Files\eth</Filter>
     </ClInclude>
-    <ClInclude Include="vg_common.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\eth\mnemonic_core.h">
+      <Filter>Header Files\eth</Filter>
+    </ClInclude>
+    <ClInclude Include="src\eth\secp256k1.h">
+      <Filter>Header Files\eth</Filter>
+    </ClInclude>
+    <ClInclude Include="src\eth\sha2.h">
+      <Filter>Header Files\eth</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <CudaCompile Include="gpu.cu">
-      <Filter>CUDA Files</Filter>
+    <CudaCompile Include="src\gpg\gpu.cu">
+      <Filter>CUDA Files\gpg</Filter>
     </CudaCompile>
-    <CudaCompile Include="gpu_eth.cu">
-      <Filter>CUDA Files</Filter>
+    <CudaCompile Include="src\eth\gpu_eth.cu">
+      <Filter>CUDA Files\eth</Filter>
     </CudaCompile>
   </ItemGroup>
 </Project>

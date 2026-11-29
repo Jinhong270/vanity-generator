@@ -44,7 +44,7 @@ std::string describe(const char* what, cudaError_t status)
 }
 
 __global__ void __launch_bounds__(kKeyBlock)
-eth_key_kernel(uint32_t* __restrict__ points, uint32_t* __restrict__ steps, uint32_t thread_count, uint32_t batches, Sha1Target target)
+eth_key_kernel(uint32_t* __restrict__ points, uint32_t* __restrict__ steps, uint32_t thread_count, uint32_t batches, EthTarget target)
 {
     const uint32_t tid = blockIdx.x * blockDim.x + threadIdx.x;
     if (tid >= thread_count) {
@@ -68,7 +68,7 @@ eth_mnemonic_kernel(const uint8_t* __restrict__ entropy, uint32_t count, EthMnem
     if (!eth_mnemonic_address(entropy + static_cast<size_t>(index) * params.entropy_len, params, words, table, address)) {
         return;
     }
-    if (sha1_target_hit(address, params.target)) {
+    if (eth_target_hit(address, params.target)) {
         const uint32_t slot = atomicAdd(&out->count, 1u);
         if (slot < kMaxMnemonicHits) {
             out->index[slot] = index;
@@ -192,7 +192,7 @@ bool gpu_eth_key_load(uint32_t first_thread, uint32_t count, const uint32_t* poi
     return true;
 }
 
-bool gpu_eth_key_run(uint32_t thread_count, uint32_t batches, const Sha1Target& target, std::vector<uint32_t>& steps, std::string& error)
+bool gpu_eth_key_run(uint32_t thread_count, uint32_t batches, const EthTarget& target, std::vector<uint32_t>& steps, std::string& error)
 {
     const dim3 block(kKeyBlock);
     const dim3 grid((thread_count + kKeyBlock - 1) / kKeyBlock);

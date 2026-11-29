@@ -1,4 +1,4 @@
-#include "cli.h"
+#include "gpg_cli.h"
 
 #include <cstdio>
 #include <ctime>
@@ -139,33 +139,6 @@ std::string format_time(uint32_t timestamp)
     std::snprintf(buffer, sizeof(buffer), "%04lld-%02d-%02d %02u:%02u:%02u UTC", static_cast<long long>(year), month, day,
                   rest / 3600u, (rest % 3600u) / 60u, rest % 60u);
     return buffer;
-}
-
-std::string format_duration(double seconds)
-{
-    char buffer[64];
-    if (seconds < 60.0) {
-        std::snprintf(buffer, sizeof(buffer), "%.1f s", seconds);
-    } else if (seconds < 3600.0) {
-        std::snprintf(buffer, sizeof(buffer), "%.1f min", seconds / 60.0);
-    } else if (seconds < 86400.0) {
-        std::snprintf(buffer, sizeof(buffer), "%.1f h", seconds / 3600.0);
-    } else {
-        std::snprintf(buffer, sizeof(buffer), "%.1f d", seconds / 86400.0);
-    }
-    return buffer;
-}
-
-std::string to_hex(const uint8_t* data, size_t size)
-{
-    static const char kDigits[] = "0123456789ABCDEF";
-    std::string out;
-    out.reserve(size * 2);
-    for (size_t i = 0; i < size; ++i) {
-        out.push_back(kDigits[data[i] >> 4]);
-        out.push_back(kDigits[data[i] & 15]);
-    }
-    return out;
 }
 
 bool parse_options(const std::vector<std::string>& args, Options& options, std::string& error)

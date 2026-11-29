@@ -3,8 +3,8 @@
 #include <memory>
 #include <vector>
 
-#include "hash.h"
-#include "secure.h"
+#include "../common/hash.h"
+#include "../common/secure.h"
 
 namespace {
 

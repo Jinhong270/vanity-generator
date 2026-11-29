@@ -2,7 +2,7 @@
 
 #include <vector>
 
-#include "secure.h"
+#include "../common/secure.h"
 
 namespace {
 

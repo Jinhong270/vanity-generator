@@ -13,14 +13,14 @@
 #include <thread>
 #include <vector>
 
-#include "cli.h"
-#include "console.h"
+#include "../common/format.h"
+#include "../common/console.h"
 #include "eth_cli.h"
 #include "eth_host.h"
 #include "eth_selftest.h"
 #include "gpu_eth.h"
-#include "pattern.h"
-#include "secure.h"
+#include "../common/pattern.h"
+#include "../common/secure.h"
 
 namespace {
 
@@ -151,7 +151,8 @@ void seed_thread(uint8_t* key, uint32_t* point)
     }
 }
 
-int run_key_mode(const EthOptions& options, const Pattern& pattern, const GpuInfo& gpu_info, double expected_attempts)
+int run_key_mode(const EthOptions& options, const Pattern& pattern, const EthTarget& target, const GpuInfo& gpu_info,
+                 double expected_attempts)
 {
     std::string error;
     const uint32_t thread_count = std::max<uint32_t>(1024u, static_cast<uint32_t>(gpu_info.multiprocessors) * 512u);
@@ -206,7 +207,7 @@ int run_key_mode(const EthOptions& options, const Pattern& pattern, const GpuInf
     while (!g_stop.load() && found < options.count && !failed) {
         const uint32_t steps = batches * static_cast<uint32_t>(kEthBatch);
         const auto launch_start = std::chrono::steady_clock::now();
-        if (!gpu_eth_key_run(thread_count, batches, pattern.target, steps_result, error)) {
+        if (!gpu_eth_key_run(thread_count, batches, target, steps_result, error)) {
             clear_progress_line();
             std::cerr << "error: " << error << "\n";
             failed = true;
@@ -229,7 +230,7 @@ int run_key_mode(const EthOptions& options, const Pattern& pattern, const GpuInf
             std::memcpy(key, &scalars[static_cast<size_t>(t) * 32], 32);
             eth_key_add(key, (global_steps - seeded_at[t]) + steps_result[t]);
             EthAddress address;
-            if (eth_address_from_key(key, address) && pattern_matches(pattern, address)) {
+            if (eth_address_from_key(key, address) && eth_address_matches(pattern, target, address)) {
                 ++found;
                 emit_result(options, false, found, address, key, nullptr);
             } else {
@@ -274,11 +275,12 @@ int run_key_mode(const EthOptions& options, const Pattern& pattern, const GpuInf
     return (found > 0 && !failed) ? 0 : 1;
 }
 
-int run_mnemonic_mode(const EthOptions& options, const Pattern& pattern, const std::string& passphrase, double expected_attempts)
+int run_mnemonic_mode(const EthOptions& options, const Pattern& pattern, const EthTarget& target, const std::string& passphrase,
+                      double expected_attempts)
 {
     std::string error;
     EthMnemonicParams params;
-    if (!eth_make_mnemonic_params(options.words, passphrase, pattern.target, params, error)) {
+    if (!eth_make_mnemonic_params(options.words, passphrase, target, params, error)) {
         std::cerr << "error: " << error << "\n";
         return 2;
     }
@@ -339,7 +341,7 @@ int run_mnemonic_mode(const EthOptions& options, const Pattern& pattern, const s
             uint8_t key[32];
             EthAddress address;
             if (eth_mnemonic_derive(&entropy[static_cast<size_t>(index) * params.entropy_len], params, phrase, key, address) &&
-                pattern_matches(pattern, address)) {
+                eth_address_matches(pattern, target, address)) {
                 ++found;
                 emit_result(options, passphrase_used, found, address, key, &phrase);
             } else {
@@ -415,7 +417,7 @@ int eth_main(const std::vector<std::string>& args)
                          "--ask-passphrase avoids that\n";
         }
         EthMnemonicParams probe;
-        if (!eth_make_mnemonic_params(options.words, passphrase, pattern.target, probe, error)) {
+        if (!eth_make_mnemonic_params(options.words, passphrase, eth_make_target(pattern, options.case_sensitive), probe, error)) {
             std::cerr << "error: " << error << "\n";
             secure_wipe(&passphrase[0], passphrase.size());
             return 2;
@@ -442,7 +444,9 @@ int eth_main(const std::vector<std::string>& args)
         return 1;
     }
 
-    const double expected_attempts = std::ldexp(1.0, 4 * pattern.fixed_digits);
+    const EthTarget target = eth_make_target(pattern, options.case_sensitive);
+    const uint32_t case_letters = eth_case_letters(target);
+    const double expected_attempts = std::ldexp(1.0, 4 * pattern.fixed_digits + static_cast<int>(case_letters));
     std::printf("device       : %s (sm_%d%d, %d multiprocessors)\n", gpu_info.name.c_str(), gpu_info.major, gpu_info.minor,
                 gpu_info.multiprocessors);
     if (options.mode == EthMode::Key) {
@@ -451,7 +455,14 @@ int eth_main(const std::vector<std::string>& args)
         std::printf("mode         : mnemonic, %u words, %s\n", options.words, passphrase.empty() ? "no passphrase" : "with passphrase");
         std::printf("path         : %s\n", kDerivationPath);
     }
-    std::printf("pattern      : 0x%s\n", pattern.display.c_str());
+    std::printf("pattern      : 0x%s\n", pattern.cased.c_str());
+    if (!options.case_sensitive) {
+        std::printf("case         : ignored (add --case-sensitive to match the EIP-55 checksum casing)\n");
+    } else if (case_letters == 0) {
+        std::printf("case         : sensitive (the pattern has no letters, so this changes nothing)\n");
+    } else {
+        std::printf("case         : sensitive (%u letters must match the EIP-55 checksum casing)\n", case_letters);
+    }
     std::printf("fixed digits : %d (about %.3e addresses per match)\n", pattern.fixed_digits, expected_attempts);
     std::fflush(stdout);
 
@@ -460,9 +471,9 @@ int eth_main(const std::vector<std::string>& args)
 
     int result;
     if (options.mode == EthMode::Key) {
-        result = run_key_mode(options, pattern, gpu_info, expected_attempts);
+        result = run_key_mode(options, pattern, target, gpu_info, expected_attempts);
     } else {
-        result = run_mnemonic_mode(options, pattern, passphrase, expected_attempts);
+        result = run_mnemonic_mode(options, pattern, target, passphrase, expected_attempts);
     }
     gpu_eth_shutdown();
     secure_wipe(&passphrase[0], passphrase.size());

@@ -41,9 +41,13 @@ The Profanity vanity address generator derived its private keys from a 32-bit se
 - Every GPU hit is recomputed on the CPU from the entropy (phrase, seed, key, address) and compared with the pattern before it is printed. The phrase, the private key and the address that are printed come from that one CPU derivation.
 - The BIP39 passphrase is limited to printable ASCII (at most 255 characters): other text would need Unicode NFKD normalization, which is not implemented. It is never written to the output file. A passphrase given with `--passphrase` can be seen in your shell history and in the process list; use `--ask-passphrase` instead.
 
+### Case-sensitive matching
+
+With `--case-sensitive` the GPU first compares the digits as usual and only for the rare candidates whose digits already match it computes the EIP-55 checksum (one extra Keccak-256 over the 40 lowercase hex characters) and compares the case of the pattern letters. Every result is then checked again on the CPU against the checksum address produced by a separate implementation before it is printed. The case check only filters candidates, so it does not change how keys are generated.
+
 ### Self-tests
 
-At every start the `eth` generator verifies the SHA-2 primitives against an independent implementation, checks Keccak-256, the secp256k1 address derivation (private keys 1 and 2 and the well-known development keys), the EIP-55 checksum casing, and the complete recovery phrase pipeline with public and fixed vectors (for example `abandon ... about` giving `0x9858EfFD232B4033E47d90003D41EC34EcaEda94`, 12 and 24 word phrases, short and long passphrases). It then runs known vectors through the GPU kernel of the selected mode. The embedded BIP39 word list is checked against the SHA-256 digest of the official list. If any check fails the program stops.
+At every start the `eth` generator verifies the SHA-2 primitives against an independent implementation, checks Keccak-256, the secp256k1 address derivation (private keys 1 and 2 and the well-known development keys), the EIP-55 checksum casing (including positive and negative case-sensitive matching), and the complete recovery phrase pipeline with public and fixed vectors (for example `abandon ... about` giving `0x9858EfFD232B4033E47d90003D41EC34EcaEda94`, 12 and 24 word phrases, short and long passphrases). It then runs known vectors, including case-sensitive ones that must match and ones that must not, through the GPU kernel of the selected mode. The embedded BIP39 word list is checked against the SHA-256 digest of the official list. If any check fails the program stops.
 
 ### Side channels
 
