@@ -1,7 +1,6 @@
 #include "gpg_main.h"
 
 #include <algorithm>
-#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
@@ -18,24 +17,25 @@
 #include <vector>
 
 #include "../common/format.h"
-#include "gpg_cli.h"
-#include "ed25519.h"
-#include "gpu.h"
-#include "openpgp.h"
+#include "../common/gpu_pci.h"
 #include "../common/pattern.h"
 #include "../common/secure.h"
+#include "../common/session.h"
 #include "../common/sha1_search.h"
+#include "../common/ui_options.h"
+#include "ed25519.h"
+#include "gpg_cli.h"
+#include "gpu.h"
+#include "openpgp.h"
 
 namespace {
 
 constexpr uint64_t kLaunchWork = 1ull << 31;
 constexpr size_t kQueueCapacity = 3;
 
-std::atomic<bool> g_stop{false};
-
 void handle_signal(int)
 {
-    g_stop.store(true);
+    request_stop();
 }
 
 struct Batch {
@@ -169,39 +169,34 @@ bool run_gpu_self_test(uint32_t first_timestamp, uint64_t window, std::string& e
     return false;
 }
 
-void clear_progress_line()
-{
-    std::fprintf(stderr, "\r%*s\r", 110, "");
-}
-
-bool emit_result(const Options& options, uint32_t index, const Ed25519Seed& seed, const Ed25519Public& pub, uint32_t created,
-                 const Sha1Digest& fingerprint)
+bool emit_result(Session& session, const Options& options, uint32_t index, const Ed25519Seed& seed, const Ed25519Public& pub,
+                 uint32_t created, const Sha1Digest& fingerprint)
 {
     std::string armored = openpgp_armored_secret_key(seed, pub, created, options.user_id);
     const std::string fingerprint_hex = to_hex(fingerprint.data(), fingerprint.size());
 
-    clear_progress_line();
-    std::cout << "\n=== match " << index << " ===\n"
-              << "fingerprint : " << fingerprint_hex << '\n'
-              << "key id      : " << fingerprint_hex.substr(24) << '\n'
-              << "created     : " << format_time(created) << " (unix " << created << ")\n";
+    std::string text = "\n=== match " + std::to_string(index) + " ===\n" + "fingerprint : " + fingerprint_hex + "\n" +
+                       "key id      : " + fingerprint_hex.substr(24) + "\n" + "created     : " + format_time(created) + " (unix " +
+                       std::to_string(created) + ")\n";
 
     bool saved = false;
     if (!options.output.empty()) {
         std::string error;
         saved = append_private_file(options.output, armored, error);
         if (saved) {
-            std::cout << "saved to    : " << options.output << '\n';
+            text += "saved to    : " + options.output + "\n";
         } else {
-            std::cerr << "error: " << error << "; the private key is printed below instead\n";
+            session.warn("error: " + error + "; the private key is printed below instead");
         }
     }
     if (!saved || !options.hide_secret) {
         std::string seed_hex = to_hex(seed.data(), seed.size());
-        std::cout << "private key : " << seed_hex << "\n\n" << armored;
+        text += "private key : " + seed_hex + "\n\n" + armored;
         secure_wipe(&seed_hex[0], seed_hex.size());
     }
-    std::cout << std::flush;
+    session.print(text);
+    session.add_match(fingerprint_hex);
+    secure_wipe(&text[0], text.size());
     secure_wipe(&armored[0], armored.size());
     return saved || options.output.empty();
 }
@@ -219,6 +214,7 @@ int gpg_main(const std::vector<std::string>& args)
     }
     if (options.help) {
         print_gpg_usage(std::cout);
+        print_ui_usage(std::cout);
         return 0;
     }
 
@@ -244,25 +240,47 @@ int gpg_main(const std::vector<std::string>& args)
         std::cerr << "error: " << error << "\n";
         return 1;
     }
+    gpu_pci_bus_id(options.device, gpu_info.pci_bus_id);
     ed25519_warm_up();
 
     const double expected_attempts = std::ldexp(1.0, 4 * pattern.fixed_digits);
-    std::printf("device       : %s (sm_%d%d, %d multiprocessors)\n", gpu_info.name.c_str(), gpu_info.major, gpu_info.minor,
-                gpu_info.multiprocessors);
-    std::printf("pattern      : %s\n", pattern.display.c_str());
-    std::printf("fixed digits : %d (about %.3e fingerprints per match)\n", pattern.fixed_digits, expected_attempts);
-    std::printf("time window  : %s .. %s (%llu creation times per key)\n", format_time(options.from_time).c_str(),
-                format_time(options.to_time).c_str(), static_cast<unsigned long long>(window));
-    std::printf("user id      : %s\n", options.user_id.c_str());
-    std::fflush(stdout);
+    const bool classic = !dashboard_available(global_ui_options());
+    if (classic) {
+        std::printf("device       : %s (sm_%d%d, %d multiprocessors)\n", gpu_info.name.c_str(), gpu_info.major, gpu_info.minor,
+                    gpu_info.multiprocessors);
+        std::printf("pattern      : %s\n", pattern.display.c_str());
+        std::printf("fixed digits : %d (about %.3e fingerprints per match)\n", pattern.fixed_digits, expected_attempts);
+        std::printf("time window  : %s .. %s (%llu creation times per key)\n", format_time(options.from_time).c_str(),
+                    format_time(options.to_time).c_str(), static_cast<unsigned long long>(window));
+        std::printf("user id      : %s\n", options.user_id.c_str());
+        std::fflush(stdout);
+    }
 
     if (!run_gpu_self_test(options.from_time, window, error)) {
         std::cerr << "error: GPU self-test failed: " << error << "\n";
         gpu_shutdown();
         return 1;
     }
-    std::printf("self-test    : passed\n\n");
-    std::fflush(stdout);
+    if (classic) {
+        std::printf("self-test    : passed\n\n");
+        std::fflush(stdout);
+    }
+
+    SessionConfig config;
+    config.command = "gpg";
+    config.mode = "OpenPGP Ed25519 key";
+    config.target = pattern.display;
+    config.unit = "fingerprints";
+    config.expected_work = expected_attempts;
+    config.fixed_digits = pattern.fixed_digits;
+    config.wanted = options.count;
+    config.gpu = gpu_info;
+    config.device_index = options.device;
+    config.ui = global_ui_options();
+    config.notes.push_back("self-test passed (GPU found a known fingerprint)");
+    config.notes.push_back("creation times " + format_time(options.from_time) + " .. " + format_time(options.to_time));
+    config.notes.push_back("user id " + options.user_id);
+    Session session(config);
 
     const uint32_t keys_per_launch = static_cast<uint32_t>(std::clamp<uint64_t>(kLaunchWork / window, 1, kGpuMaxKeys));
     const uint64_t chunk = std::min<uint64_t>(window, std::max<uint64_t>(1, kLaunchWork / keys_per_launch));
@@ -281,44 +299,31 @@ int gpg_main(const std::vector<std::string>& args)
         workers.emplace_back(worker_main, std::ref(queue), keys_per_launch);
     }
 
-    const auto start = std::chrono::steady_clock::now();
-    auto last_report = start;
-    uint64_t hashes = 0;
+    session.start();
     uint64_t keys_done = 0;
     uint32_t found = 0;
     bool failed = false;
     std::vector<GpuHit> hits;
 
-    auto report = [&](bool force) {
-        const auto current = std::chrono::steady_clock::now();
-        if (!force && current - last_report < std::chrono::seconds(1)) {
-            return;
-        }
-        last_report = current;
-        const double elapsed = std::chrono::duration<double>(current - start).count();
-        const double rate = elapsed > 0.0 ? static_cast<double>(hashes) / elapsed : 0.0;
-        const double eta = rate > 0.0 ? expected_attempts / rate : 0.0;
-        std::fprintf(stderr, "\r[%s] %.2f GH/s | %.3e checked | %llu keys | ~%s per match expected   ",
-                     format_duration(elapsed).c_str(), rate / 1e9, static_cast<double>(hashes),
-                     static_cast<unsigned long long>(keys_done), format_duration(eta).c_str());
-    };
-
-    while (!g_stop.load() && found < options.count && !failed) {
+    while (!stop_requested() && found < options.count && !failed) {
         Batch batch;
         if (!queue.pop(batch)) {
             break;
         }
-        for (uint64_t offset = 0; offset < window && !g_stop.load() && found < options.count; offset += chunk) {
+        for (uint64_t offset = 0; offset < window && !stop_requested() && found < options.count; offset += chunk) {
+            session.wait_if_paused();
+            if (stop_requested()) {
+                break;
+            }
             const uint64_t span = std::min<uint64_t>(chunk, window - offset);
             uint32_t total_hits = 0;
             if (!gpu_run(batch.words, keys_per_launch, options.from_time + static_cast<uint32_t>(offset), span, pattern.target, hits,
                          total_hits, error)) {
-                clear_progress_line();
-                std::cerr << "error: " << error << "\n";
+                session.warn("error: " + error);
                 failed = true;
                 break;
             }
-            hashes += span * keys_per_launch;
+            session.add_work(static_cast<double>(span) * static_cast<double>(keys_per_launch));
             for (const GpuHit& hit : hits) {
                 if (found >= options.count) {
                     break;
@@ -329,18 +334,16 @@ int gpg_main(const std::vector<std::string>& args)
                 const Ed25519Public& pub = batch.publics[hit.key];
                 const Sha1Digest fingerprint = openpgp_fingerprint(pub, hit.timestamp);
                 if (!pattern_matches(pattern, fingerprint)) {
-                    clear_progress_line();
-                    std::cerr << "warning: discarded a GPU result that failed CPU verification\n";
+                    session.warn("warning: discarded a GPU result that failed CPU verification");
                     continue;
                 }
                 ++found;
-                emit_result(options, found, batch.seeds[hit.key], pub, hit.timestamp, fingerprint);
+                emit_result(session, options, found, batch.seeds[hit.key], pub, hit.timestamp, fingerprint);
             }
-            report(false);
         }
         keys_done += keys_per_launch;
+        session.set_detail("KEYS", std::to_string(keys_done) + " random keys searched");
         wipe_batch(batch);
-        report(false);
     }
 
     queue.close();
@@ -349,9 +352,6 @@ int gpg_main(const std::vector<std::string>& args)
     }
     gpu_shutdown();
 
-    report(true);
-    const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-    std::fprintf(stderr, "\n%u match(es) in %s, %.3e fingerprints checked\n", found, format_duration(elapsed).c_str(),
-                 static_cast<double>(hashes));
-    return (found > 0 && !failed) ? 0 : 1;
+    session.finish(failed);
+    return ((found > 0 || session.ended_by_duration()) && !failed) ? 0 : 1;
 }

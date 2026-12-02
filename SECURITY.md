@@ -7,10 +7,18 @@ vanity-generator creates OpenPGP and Ethereum private keys, so its design is del
 ## Design guarantees for both commands
 
 - **Randomness.** Every secret starts from bytes taken directly from the operating system CSPRNG (`BCryptGenRandom` with the system preferred RNG on Windows, `getrandom` on Linux). The program aborts if the generator fails and refuses to start if two consecutive draws are identical or all zero. No pseudo random generator, user supplied seed, clock value or counter is used for key material. Where a private key must lie in a range (secp256k1), it is drawn again until it does (rejection sampling, no modulo bias).
-- **No network access.** The program does not include or call any networking API, does not link any networking library and has no update check or telemetry. The only operating system services it uses are the random generator, the console, files you name with `--output`, and the CUDA runtime.
+- **No network access.** The program does not include or call any networking API, does not link any networking library and has no update check or telemetry that leaves the machine. The only operating system services it uses are the random generator, the console, files you name with `--output` or `--log`, the CUDA runtime, and, for the dashboard and the `monitor` command, the NVIDIA management library and optionally `nvidia-smi` (see "Dashboard and telemetry").
 - **Memory hygiene.** Seeds, private keys, recovery phrases, expanded keys, nonces, serialized key packets and the passphrase are overwritten after use (best effort, as with any user-space program; copies inside the console buffers of the operating system cannot be wiped).
 - **Result verification.** Every GPU hit is recomputed on the CPU before a key is written, and known-answer tests run at start-up.
 - **Selection does not weaken keys.** The search only chooses among random keys, and an address or fingerprint pattern reveals nothing about a private key.
+
+## Dashboard and telemetry
+
+- **No secrets on the panel.** The dashboard only ever draws numbers and public values (speed, power, voltage, temperature, clocks, counters, and the public address or fingerprint of a match). Private keys, recovery phrases and passphrases are printed by the same code path as before, above the panel and straight to the console, or saved with `--output`. `--hide-secret` keeps them out of the console exactly as in version 1.0.0. The text that carries a secret is overwritten after it has been written, including the UTF-16 copy that the Windows console writer makes.
+- **Telemetry is read-only.** Power, temperature, clocks, load and energy come from the NVIDIA management library (NVML), which ships with the driver. It is loaded at run time (on Windows with `LOAD_LIBRARY_SEARCH_SYSTEM32`, with the `NVSMI` folder of the Program Files directory as a fallback given by absolute path; on Linux `libnvidia-ml.so.1`), only query functions are called, and no key material is ever passed to it. If NVML is missing, the generators run without telemetry.
+- **Voltage helper.** NVML has no voltage query, so the GPU voltage is read by running `nvidia-smi -q -d VOLTAGE -i <PCI bus id>` from the driver directory (`System32` or the `NVSMI` folder on Windows, `/usr/bin` and `/usr/local/bin` on Linux). The program is started by absolute path, never through a shell or the `PATH`, with fixed arguments and a validated hexadecimal bus ID, no input, an eight second time limit and at most 64 KB of output of which one number is parsed. It is started at most every three seconds and not at all after the driver has reported that it has no voltage. `--voltage off` disables it completely.
+- **Telemetry log.** `--log` writes numbers only (speed, power, voltage, temperature, clocks, energy). It is created like `--output` (mode `0600` on POSIX systems, inherited permissions on Windows) and never contains key material.
+- **Terminal input.** The dashboard reads single key presses (`1` `2` `3` `?` `p` `q`, `Tab`, arrows) from the console. Nothing else is read from it. Passphrase prompts are unchanged and happen before the dashboard starts.
 
 ## `gpg`
 
@@ -59,6 +67,7 @@ The CPU fixed-base multiplication uses complete addition formulas (no special ca
 - The files written by `eth --output` contain private keys and recovery phrases in clear text. Move them into your wallet, then delete them securely, and never commit them to Git (`*.secret`, `*.asc` and `*.gpg` are in `.gitignore`).
 - The creation time of a vanity OpenPGP key is chosen by the search and may be far in the past. That is harmless for security, but it is visible to everyone who sees the key.
 - Not every wallet supports a BIP39 passphrase, and a wallet that ignores it shows a different, empty account. Test the complete restore procedure with a small amount before you rely on a passphrase.
+- Keys that are printed to the console stay in the scrollback of the terminal, also with the dashboard. Use `--output` with `--hide-secret` if that matters to you.
 - The program cannot protect against malware or a compromised operating system on the machine that runs it. Generate important keys on a trusted, offline machine, build the program from source yourself, and verify results independently.
 
 ## Reporting a vulnerability

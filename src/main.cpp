@@ -10,10 +10,13 @@
 #include <shellapi.h>
 #endif
 
+#include "common/ui_options.h"
+#include "common/version.h"
 #include "gpg/gpg_cli.h"
 #include "eth/eth_cli.h"
 #include "eth/eth_main.h"
 #include "gpg/gpg_main.h"
+#include "monitor/monitor_main.h"
 
 namespace {
 
@@ -42,16 +45,26 @@ std::vector<std::string> collect_arguments(int argc, char** argv)
     return args;
 }
 
+void print_version(std::ostream& out)
+{
+    out << VG_PROGRAM_NAME << " v" << VG_VERSION_STRING << "\n";
+}
+
 void print_main_usage(std::ostream& out)
 {
-    out << "vanity-generator - GPU accelerated vanity key generator\n"
+    out << VG_PROGRAM_NAME " v" VG_VERSION_STRING " - GPU accelerated vanity key generator\n"
            "\n"
            "Usage: vanity-generator <command> [options]\n"
            "\n"
            "Commands:\n"
-           "  gpg    OpenPGP (GnuPG) Ed25519 key with a vanity fingerprint\n"
-           "  eth    Ethereum address with a vanity prefix, middle and/or suffix\n"
-           "  help   show the help of a command, for example: vanity-generator help eth\n"
+           "  gpg      OpenPGP (GnuPG) Ed25519 key with a vanity fingerprint\n"
+           "  eth      Ethereum address with a vanity prefix, middle and/or suffix\n"
+           "  monitor  live GPU hardware view: board power, voltage, temperature, clocks\n"
+           "  help     show the help of a command, for example: vanity-generator help eth\n"
+           "  version  print the version\n"
+           "\n"
+           "Options:\n"
+           "  --version, -V    print the version and exit\n"
            "\n"
            "Run \"vanity-generator <command> --help\" for the options of a command.\n";
 }
@@ -64,16 +77,30 @@ int main(int argc, char** argv)
     SetConsoleOutputCP(CP_UTF8);
 #endif
     const std::vector<std::string> args = collect_arguments(argc, argv);
+    for (size_t i = 1; i < args.size(); ++i) {
+        if (args[i] == "--version" || args[i] == "-V") {
+            print_version(std::cout);
+            return 0;
+        }
+    }
     if (args.size() < 2) {
         print_main_usage(std::cerr);
         return 2;
     }
     const std::string& command = args[1];
+    if (command == "version") {
+        print_version(std::cout);
+        return 0;
+    }
     if (command == "help" || command == "--help" || command == "-h") {
         if (args.size() >= 3 && args[2] == "gpg") {
             print_gpg_usage(std::cout);
+            print_ui_usage(std::cout);
         } else if (args.size() >= 3 && args[2] == "eth") {
             print_eth_usage(std::cout);
+            print_ui_usage(std::cout);
+        } else if (args.size() >= 3 && args[2] == "monitor") {
+            print_monitor_usage(std::cout);
         } else if (args.size() >= 3) {
             std::cerr << "error: unknown command: " << args[2] << "\n\n";
             print_main_usage(std::cerr);
@@ -86,11 +113,21 @@ int main(int argc, char** argv)
     std::vector<std::string> sub;
     sub.push_back(args[0] + " " + command);
     sub.insert(sub.end(), args.begin() + 2, args.end());
+    if (command == "gpg" || command == "eth" || command == "monitor") {
+        std::string error;
+        if (!extract_ui_options(sub, global_ui_options(), error)) {
+            std::cerr << "error: " << error << "\n";
+            return 2;
+        }
+    }
     if (command == "gpg") {
         return gpg_main(sub);
     }
     if (command == "eth") {
         return eth_main(sub);
+    }
+    if (command == "monitor") {
+        return monitor_main(sub);
     }
     std::cerr << "error: unknown command: " << command << "\n\n";
     print_main_usage(std::cerr);
