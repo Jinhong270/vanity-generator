@@ -5,6 +5,9 @@
       <UniqueIdentifier>{65E4863D-B258-5166-9508-78A7EF587D9D}</UniqueIdentifier>
       <Extensions>cu;cuh</Extensions>
     </Filter>
+    <Filter Include="CUDA Files\common">
+      <UniqueIdentifier>{3EAC9407-4A10-5F07-A67E-8D5D2D2F682D}</UniqueIdentifier>
+    </Filter>
     <Filter Include="CUDA Files\eth">
       <UniqueIdentifier>{53A4517D-92E6-5DEB-A0CA-559F6C80BBEF}</UniqueIdentifier>
     </Filter>
@@ -24,6 +27,9 @@
     <Filter Include="Header Files\gpg">
       <UniqueIdentifier>{BFF4A6C2-A73E-5E58-B4E2-216EFBC7AAA0}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Header Files\monitor">
+      <UniqueIdentifier>{340BB62E-DD94-5856-BB3C-4D503798A62B}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Source Files">
       <UniqueIdentifier>{A28293BF-3E6B-5AA2-8FEE-C2F01AA66FC3}</UniqueIdentifier>
       <Extensions>cpp;c;cc;cxx;c++;cppm;ixx;def;odl;idl;hpj;bat;asm;asmx</Extensions>
@@ -36,6 +42,9 @@
     </Filter>
     <Filter Include="Source Files\gpg">
       <UniqueIdentifier>{D96DBA06-563E-5FDB-B994-385CB8B8977E}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\monitor">
+      <UniqueIdentifier>{B44CF944-0D9D-54BC-9729-77D65B274B95}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
   <ItemGroup>
@@ -54,7 +63,22 @@
     <ClCompile Include="src\common\pattern.cpp">
       <Filter>Source Files\common</Filter>
     </ClCompile>
+    <ClCompile Include="src\common\render.cpp">
+      <Filter>Source Files\common</Filter>
+    </ClCompile>
     <ClCompile Include="src\common\secure.cpp">
+      <Filter>Source Files\common</Filter>
+    </ClCompile>
+    <ClCompile Include="src\common\session.cpp">
+      <Filter>Source Files\common</Filter>
+    </ClCompile>
+    <ClCompile Include="src\common\telemetry.cpp">
+      <Filter>Source Files\common</Filter>
+    </ClCompile>
+    <ClCompile Include="src\common\term.cpp">
+      <Filter>Source Files\common</Filter>
+    </ClCompile>
+    <ClCompile Include="src\common\ui_options.cpp">
       <Filter>Source Files\common</Filter>
     </ClCompile>
     <ClCompile Include="src\gpg\ed25519.cpp">
@@ -84,6 +108,9 @@
     <ClCompile Include="src\eth\eth_selftest.cpp">
       <Filter>Source Files\eth</Filter>
     </ClCompile>
+    <ClCompile Include="src\monitor\monitor_main.cpp">
+      <Filter>Source Files\monitor</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\common\console.h">
@@ -95,16 +122,37 @@
     <ClInclude Include="src\common\gpu_info.h">
       <Filter>Header Files\common</Filter>
     </ClInclude>
+    <ClInclude Include="src\common\gpu_pci.h">
+      <Filter>Header Files\common</Filter>
+    </ClInclude>
     <ClInclude Include="src\common\hash.h">
       <Filter>Header Files\common</Filter>
     </ClInclude>
     <ClInclude Include="src\common\pattern.h">
       <Filter>Header Files\common</Filter>
     </ClInclude>
+    <ClInclude Include="src\common\render.h">
+      <Filter>Header Files\common</Filter>
+    </ClInclude>
     <ClInclude Include="src\common\secure.h">
       <Filter>Header Files\common</Filter>
     </ClInclude>
+    <ClInclude Include="src\common\session.h">
+      <Filter>Header Files\common</Filter>
+    </ClInclude>
     <ClInclude Include="src\common\sha1_search.h">
+      <Filter>Header Files\common</Filter>
+    </ClInclude>
+    <ClInclude Include="src\common\telemetry.h">
+      <Filter>Header Files\common</Filter>
+    </ClInclude>
+    <ClInclude Include="src\common\term.h">
+      <Filter>Header Files\common</Filter>
+    </ClInclude>
+    <ClInclude Include="src\common\ui_options.h">
+      <Filter>Header Files\common</Filter>
+    </ClInclude>
+    <ClInclude Include="src\common\version.h">
       <Filter>Header Files\common</Filter>
     </ClInclude>
     <ClInclude Include="src\common\vg_common.h">
@@ -158,8 +206,14 @@
     <ClInclude Include="src\eth\sha2.h">
       <Filter>Header Files\eth</Filter>
     </ClInclude>
+    <ClInclude Include="src\monitor\monitor_main.h">
+      <Filter>Header Files\monitor</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
+    <CudaCompile Include="src\common\gpu_pci.cu">
+      <Filter>CUDA Files\common</Filter>
+    </CudaCompile>
     <CudaCompile Include="src\gpg\gpu.cu">
       <Filter>CUDA Files\gpg</Filter>
     </CudaCompile>

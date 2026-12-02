@@ -1,18 +1,23 @@
 # vanity-generator
 
-GPU-accelerated vanity generator for **OpenPGP (GnuPG) keys** and **Ethereum addresses**. Command line only. Written for NVIDIA GPUs, including the RTX 50 series (CUDA, `sm_120`).
+GPU-accelerated vanity generator for **OpenPGP (GnuPG) keys** and **Ethereum addresses**, with a live dashboard that shows search speed, board power, GPU voltage and energy efficiency. Command line only. Written for NVIDIA GPUs, including the RTX 50 series (CUDA, `sm_120`).
 
-The program has two sub-commands. Each one has its own help, so the options of one never get mixed up with the other:
+Current version: **v1.1.0**. Print it with `vanity-generator --version`; the history is in [CHANGELOG.md](CHANGELOG.md).
 
-| Command | What it generates |
+The program has three sub-commands. Each one has its own help, so the options of one never get mixed up with the other:
+
+| Command | What it does |
 | --- | --- |
-| `vanity-generator gpg` | An Ed25519 OpenPGP key (GnuPG compatible) whose fingerprint starts and/or ends with the digits you choose |
-| `vanity-generator eth` | An Ethereum address with the digits you choose at the start, in the middle and/or at the end, from a private key or from a BIP39 recovery phrase |
+| `vanity-generator gpg` | Generates an Ed25519 OpenPGP key (GnuPG compatible) whose fingerprint starts and/or ends with the digits you choose |
+| `vanity-generator eth` | Generates an Ethereum address with the digits you choose at the start, in the middle and/or at the end, from a private key or from a BIP39 recovery phrase |
+| `vanity-generator monitor` | Shows a live hardware view of the GPU (board power, voltage, temperature, clocks, load, memory) without running a search |
 
 ```
 vanity-generator help            overview of the commands
 vanity-generator gpg --help      options of the GPG generator
 vanity-generator eth --help      options of the Ethereum generator
+vanity-generator monitor --help  options of the hardware monitor
+vanity-generator --version       print the version
 ```
 
 Quick start:
@@ -21,15 +26,100 @@ Quick start:
 vanity-generator eth --prefix 8888 --suffix 6666 --output vanity.secret --hide-secret
 vanity-generator eth --mode mnemonic --words 24 --ask-passphrase "*CAFE" --output vanity.secret --hide-secret
 vanity-generator gpg --prefix 8888 --suffix 6666 --uid "Alice <alice@example.org>" --output alice.asc --hide-secret
+vanity-generator monitor
 ```
+
+## Dashboard
+
+In an interactive terminal the generators draw a live panel under their output instead of a single progress line. The panel is redrawn in place, and every match is printed above it, so keys stay in the scrollback and never appear on the panel itself.
+
+Example of the overview (the numbers are made up, the layout is real):
+
+```
+ vanity-generator v1.1.0 · eth · private key                              00:04:12  ● RUNNING
+ NVIDIA GeForce RTX 5090 · sm_120 · 170 SM · 32 GB · PCIe Gen5 x16 · driver 581.42
+ ───────────────────────────────────────────────────────────────────────────────────────────────
+ SPEED       1.84 GH/s    ▅▆▇██▇▇██▇█▇▇▇█████▇██▇██▇██  avg 1.82 GH/s · peak 1.91 GH/s
+ POWER       412 W        ████████████████████████░░░░░  72% of 575 W limit
+ VOLTAGE     0.912 V      ▄▄▄▅▅▄▄▄▄▅▅▅▄▄▄▄▅▅▄▄▄▄▅▅▅▄▄▄▄  min 0.890 · max 0.950 V
+ EFFICIENCY  4.46 MH/J    ▅▆▇██▇▇██▇█▇▇▇█████▇██▇██▇██  avg 4.41 MH/J · best 4.52 MH/J
+ TEMPERATURE 64°C         ████████████████░░░░░░░░░░░░  slowdown at 87°C · fan 52%
+ CLOCKS      SM 2850 MHz  MEM 14001 MHz  LOAD 100%  PSTATE P0
+ THROTTLE    none
+ ───────────────────────────────────────────────────────────────────────────────────────────────
+ SEARCH      checked 4.12T · found 0/1 · expect 4.29G per match
+ ETA         mean 2.3 s · median 1.6 s · 90% within 5.3 s
+ ───────────────────────────────────────────────────────────────────────────────────────────────
+ 1 Overview  2 Hardware  3 Search  ? Help   p pause   q quit
+```
+
+| View | Key | Shows |
+| --- | --- | --- |
+| Overview | `1` | speed, board power, GPU voltage, efficiency, temperature, clocks, throttling and search progress |
+| Hardware | `2` | now, minimum, average and maximum of every sensor, power limit, throttle reasons, PCIe link, energy used |
+| Search | `3` | pattern, difficulty, work done, time to the next match, the matches found and notes |
+| Help | `?` | keys and the meaning of the numbers |
+
+Other keys: `Tab` and the arrow keys switch views, `p` pauses and resumes the search (the GPU idles while paused and the paused time is not counted), `q` quits. `Ctrl+C` works as well. The header shows the version, the running time, and `/ time` when `--duration` is set.
+
+The panel needs a terminal of at least 50 columns and 8 rows and adapts to the size: wide terminals get sparklines and bars, a terminal shorter than 17 rows gets a compact overview. When stderr is not a terminal (a pipe or a file) or with `--ui plain`, the program prints the classic progress line instead, now with power, voltage and efficiency when they are known. That line is refreshed once a second on a terminal and printed every 10 seconds when stderr is redirected.
+
+### What the numbers mean
+
+- **Speed** is the number of candidates checked per second (H/s). A candidate is one private key (`eth`, key mode), one recovery phrase (`eth`, mnemonic mode) or one fingerprint (`gpg`). The speed in the panel is the average of the last three seconds; the summary shows the average of the whole run.
+- **Power** is the power of the whole board as reported by the NVIDIA driver (NVML), so memory and fans are included. The bar shows it against the enforced power limit. CPU power is not included.
+- **Efficiency** is speed divided by board power, in candidates per joule (H/J). 1 MH/J is the same as 1 MH/s for every watt. The average is the total number of candidates divided by the energy used while the search was running (NVML energy counter, or the integral of the power samples when the GPU has no counter). Efficiency needs the power sensor and shows `n/a` without it.
+- **Voltage** is the GPU core voltage. NVML has no voltage call, so the program asks `nvidia-smi -q -d VOLTAGE` for it, which works where the driver reports a voltage (reports show it on several GeForce boards under Linux; on Windows it depends on the driver). Where the driver does not report one, the panel shows `n/a` and says why; it never shows an estimate. `--voltage off` disables the helper process.
+- **Throttling** lists why the GPU lowers its clocks right now (for example `power-cap` or `thermal`), and the hardware view also lists what was seen earlier in the run.
+
+Every sensor that the driver does not provide shows `n/a`; the generators work the same without any telemetry.
+
+### Display options
+
+These options work for `gpg`, `eth` and `monitor`:
+
+| Option | Description |
+| --- | --- |
+| `--ui <auto\|dashboard\|plain>` | `auto` (default) uses the dashboard in an interactive terminal and the plain line otherwise |
+| `--refresh <ms>` | screen refresh interval, 100 to 5000, default 250 |
+| `--no-color` | disable colors (the `NO_COLOR` environment variable is honoured too) |
+| `--ascii` | draw with plain ASCII characters only |
+| `--unicode` | draw with box and block characters even on a legacy console |
+| `--voltage <auto\|off>` | `auto` (default) asks `nvidia-smi` for the GPU voltage, `off` never starts it |
+| `--duration <time>` | stop after this running time: seconds, `90s`, `15m`, `2h`, `1d` or `HH:MM:SS` (the exit code is 0) |
+| `--log <file>` | append one telemetry row per second as CSV |
+
+Box and block characters are used by default in Windows Terminal, VS Code and terminals with a UTF-8 locale. The legacy Windows console gets ASCII, because some fonts and East Asian code pages draw the box characters double wide; add `--unicode` if yours looks fine.
+
+`--duration` together with a pattern that cannot be found makes a simple benchmark, for example `vanity-generator eth --duration 30s --log bench.csv "0123456789abcdef0123456789abcdef01234567"`.
+
+### Telemetry log
+
+`--log <file>` appends one row per second. Every run writes its own header line first. The file contains only numbers and never any key material:
+
+```
+time_s,speed_hs,avg_speed_hs,power_w,voltage_v,temp_c,fan_pct,sm_mhz,mem_mhz,gpu_util_pct,mem_util_pct,efficiency_hj,energy_j,paused
+```
+
+Empty cells mean that the value was not available. `energy_j` is the energy used while the search was running.
+
+### Monitor command
+
+```
+vanity-generator monitor [--device <n>] [display options]
+```
+
+Shows the hardware view of GPU number `n` (as listed by `nvidia-smi`, default 0) without running a search. It is a quick way to see which sensors your driver reports, including the voltage. Keys: `1` and `2` switch views, `?` shows help, `q` quits.
 
 ## Project layout
 
 ```
-src/main.cpp          command dispatcher (gpg, eth, help)
-src/common/           shared code: secure random numbers, hashing, pattern parser, console input, formatting
+src/main.cpp          command dispatcher (gpg, eth, monitor, help, version)
+src/common/           shared code: secure random numbers, hashing, pattern parser, console input, formatting,
+                      dashboard (session, render, term, telemetry, ui_options), version.h
 src/gpg/              OpenPGP generator: Ed25519, key packets, CUDA kernel, command line
 src/eth/              Ethereum generator: secp256k1, Keccak-256, BIP39/BIP32, CUDA kernels, command line, self-tests
+src/monitor/          hardware monitor command
 tools/verify_eth.py   independent verifier for Ethereum results
 ```
 
@@ -38,7 +128,7 @@ tools/verify_eth.py   independent verifier for Ethereum results
 - Windows 10 or 11, x64
 - Visual Studio 2026 with the "Desktop development with C++" workload
 - NVIDIA CUDA Toolkit 13.x with the Visual Studio Integration component (RTX 50 series needs CUDA 12.8 or newer)
-- A current NVIDIA driver
+- A current NVIDIA driver (it also provides `nvml.dll` for the dashboard telemetry and `nvidia-smi.exe` for the voltage; nothing else has to be installed)
 
 ## Build
 
@@ -96,7 +186,7 @@ Wallets and block explorers show an address with mixed upper and lower case lett
 
 - By default the case of the letters in your pattern is ignored: `abc*`, `ABC*` and `AbC*` all find the same addresses, and the casing of the address that the program prints is whatever its checksum says.
 - With `--case-sensitive` the case of every letter `a` to `f` in your pattern must also match the checksum casing. `eth --case-sensitive "abc*"` only finds addresses that wallets show as `0xabc...`, and `eth --case-sensitive --prefix AbC` only finds addresses that start with `0xAbC`. Digits and `*` are not affected.
-- Every letter in a case-sensitive pattern halves the chance of a match, so each one doubles the expected work. The start-up banner shows the number of letters and the resulting expected work.
+- Every letter in a case-sensitive pattern halves the chance of a match, so each one doubles the expected work. The Search view of the dashboard shows the number of letters and the resulting expected work.
 
 ### Options
 
@@ -116,7 +206,7 @@ Wallets and block explorers show an address with mixed upper and lower case lett
 | `--output <file>` | append the results, including the secrets, to this file |
 | `--hide-secret` | do not print secrets to the console, needs `--output` |
 
-Press `Ctrl+C` to stop.
+The display options of the dashboard are listed above. Press `Ctrl+C` or `q` to stop.
 
 Examples:
 
@@ -126,6 +216,7 @@ vanity-generator eth --prefix 888 --middle DEAD --middle-at 18 --suffix 666 --co
 vanity-generator eth --case-sensitive --prefix AbC --suffix dEf --output vanity.secret --hide-secret
 vanity-generator eth --mode mnemonic --words 12 "*CAFE" --output vanity.secret
 vanity-generator eth --mode mnemonic --words 24 --ask-passphrase --prefix 8888 --output vanity.secret --hide-secret
+vanity-generator eth --prefix 8888 --duration 15m --log run.csv
 ```
 
 ### Output
@@ -170,7 +261,7 @@ Every additional fixed digit multiplies the expected work by 16, so the expected
 | 10 | 1.1e12 |
 | 12 | 2.8e14 |
 
-The expected time is that number divided by the speed of your GPU, which the program measures and prints while it runs (`H/s`, `kH/s`, `MH/s` or `GH/s`, together with the expected time per match). Expect key mode to be several orders of magnitude faster than mnemonic mode.
+The expected time is that number divided by the speed of your GPU, which the dashboard measures and shows together with the expected time per match. Expect key mode to be several orders of magnitude faster than mnemonic mode.
 
 ## OpenPGP keys: `vanity-generator gpg`
 
@@ -211,7 +302,7 @@ A single run of `*` is stretched to fill the 40 digits. A pattern with several `
 | `--output <file>` | append armored private keys to this file |
 | `--hide-secret` | do not print private keys to the console, needs `--output` |
 
-Times are Unix seconds, `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM:SS`, all in UTC. Press `Ctrl+C` to stop.
+Times are Unix seconds, `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM:SS`, all in UTC. The display options of the dashboard are listed above. Press `Ctrl+C` or `q` to stop.
 
 Examples:
 
@@ -244,7 +335,7 @@ GnuPG asks for a passphrase to protect the imported key. The key has certify and
 
 ### Difficulty
 
-Every additional fixed digit multiplies the expected work by 16, so the expected number of fingerprints per match is `16^n` for `n` fixed digits. The program prints the measured rate and the expected time per match while it runs. The search is not limited by the creation time window, because new random keys are generated continuously. Keep the window at least a few weeks wide: with a very short window the CPU cannot generate keys fast enough to keep the GPU busy.
+Every additional fixed digit multiplies the expected work by 16, so the expected number of fingerprints per match is `16^n` for `n` fixed digits. The dashboard shows the measured rate and the expected time per match. The search is not limited by the creation time window, because new random keys are generated continuously. Keep the window at least a few weeks wide: with a very short window the CPU cannot generate keys fast enough to keep the GPU busy.
 
 ## Security
 
@@ -252,7 +343,7 @@ See [SECURITY.md](SECURITY.md) for the full model. In short:
 
 - Every secret comes straight from the operating system CSPRNG (`BCryptGenRandom` on Windows, `getrandom` on Linux). There is no pseudo random generator, no small seed and no user supplied seed, which avoids the weak-seed flaw that made the Profanity vanity address generator exploitable.
 - Ethereum key mode starts every GPU search lane from its own fresh 256-bit random key, retires a lane as soon as it finds a match, and only ever shows the GPU public points. Mnemonic mode draws fresh entropy for every single candidate.
-- The program makes no network requests and links no networking library.
+- The program makes no network requests and links no networking library. The dashboard reads GPU sensors through NVML and, for the voltage, runs `nvidia-smi` from the driver directory; neither ever sees key material, and the panel never draws it.
 - Secret material is wiped from memory after use and secret-dependent table lookups are constant time.
 - Every GPU hit is verified on the CPU, and the `eth` generator runs known-answer self-tests (including public test vectors such as the `abandon ... about` recovery phrase) on the CPU and the GPU at start-up.
 - This project has not been independently audited. Generate important keys on a trusted, offline machine and verify them with `tools/verify_eth.py` or another independent tool.
@@ -263,6 +354,9 @@ See [SECURITY.md](SECURITY.md) for the full model. In short:
 - `nvcc fatal : Host compiler targets unsupported OS` or other host compiler errors: install the "MSVC v143 build tools" component and set `PlatformToolset` to `v143`.
 - `no kernel image is available for execution on the device`: add your GPU architecture to `CodeGeneration`.
 - `GPU self-test failed`: the GPU produced a wrong result for a known test. Do not use the program on this machine until the cause is found (overclocking, an unstable GPU or a broken driver are the usual suspects).
+- The dashboard shows `no telemetry`: NVML (`nvml.dll`) was not found or does not know the GPU. Run `vanity-generator monitor` to see the reason. The generators work without it.
+- `VOLTAGE n/a`: your driver does not report a core voltage through `nvidia-smi -q -d VOLTAGE`. Run that command yourself; if it prints `N/A` too, there is nothing the program can read.
+- The panel looks broken in an old console: use Windows Terminal, or add `--ascii`, or use `--ui plain`.
 
 ## License
 

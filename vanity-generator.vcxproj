@@ -100,7 +100,12 @@
     <ClCompile Include="src\common\format.cpp" />
     <ClCompile Include="src\common\hash.cpp" />
     <ClCompile Include="src\common\pattern.cpp" />
+    <ClCompile Include="src\common\render.cpp" />
     <ClCompile Include="src\common\secure.cpp" />
+    <ClCompile Include="src\common\session.cpp" />
+    <ClCompile Include="src\common\telemetry.cpp" />
+    <ClCompile Include="src\common\term.cpp" />
+    <ClCompile Include="src\common\ui_options.cpp" />
     <ClCompile Include="src\gpg\ed25519.cpp" />
     <ClCompile Include="src\gpg\gpg_cli.cpp" />
     <ClCompile Include="src\gpg\gpg_main.cpp" />
@@ -110,15 +115,23 @@
     <ClCompile Include="src\eth\eth_host.cpp" />
     <ClCompile Include="src\eth\eth_main.cpp" />
     <ClCompile Include="src\eth\eth_selftest.cpp" />
+    <ClCompile Include="src\monitor\monitor_main.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\common\console.h" />
     <ClInclude Include="src\common\format.h" />
     <ClInclude Include="src\common\gpu_info.h" />
+    <ClInclude Include="src\common\gpu_pci.h" />
     <ClInclude Include="src\common\hash.h" />
     <ClInclude Include="src\common\pattern.h" />
+    <ClInclude Include="src\common\render.h" />
     <ClInclude Include="src\common\secure.h" />
+    <ClInclude Include="src\common\session.h" />
     <ClInclude Include="src\common\sha1_search.h" />
+    <ClInclude Include="src\common\telemetry.h" />
+    <ClInclude Include="src\common\term.h" />
+    <ClInclude Include="src\common\ui_options.h" />
+    <ClInclude Include="src\common\version.h" />
     <ClInclude Include="src\common\vg_common.h" />
     <ClInclude Include="src\gpg\ed25519.h" />
     <ClInclude Include="src\gpg\gpg_cli.h" />
@@ -136,8 +149,10 @@
     <ClInclude Include="src\eth\mnemonic_core.h" />
     <ClInclude Include="src\eth\secp256k1.h" />
     <ClInclude Include="src\eth\sha2.h" />
+    <ClInclude Include="src\monitor\monitor_main.h" />
   </ItemGroup>
   <ItemGroup>
+    <CudaCompile Include="src\common\gpu_pci.cu" />
     <CudaCompile Include="src\gpg\gpu.cu" />
     <CudaCompile Include="src\eth\gpu_eth.cu" />
   </ItemGroup>

@@ -7,4 +7,5 @@ struct GpuInfo {
     int major = 0;
     int minor = 0;
     int multiprocessors = 0;
+    std::string pci_bus_id;
 };
