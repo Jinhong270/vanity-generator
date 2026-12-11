@@ -1,6 +1,9 @@
 #include "ui_options.h"
 
 #include <ostream>
+#include <utility>
+
+#include "secure.h"
 
 namespace {
 
@@ -78,11 +81,13 @@ bool parse_duration(const std::string& text, double& seconds)
 bool extract_ui_options(std::vector<std::string>& args, UiOptions& options, std::string& error)
 {
     std::vector<std::string> kept;
+    kept.reserve(args.size());
+    bool ok = true;
     if (!args.empty()) {
-        kept.push_back(args[0]);
+        kept.push_back(std::move(args[0]));
     }
-    for (size_t i = 1; i < args.size(); ++i) {
-        const std::string arg = args[i];
+    for (size_t i = 1; ok && i < args.size(); ++i) {
+        const std::string& arg = args[i];
         auto take = [&](std::string& target) -> bool {
             if (i + 1 >= args.size()) {
                 error = "missing value for " + arg;
@@ -94,9 +99,8 @@ bool extract_ui_options(std::vector<std::string>& args, UiOptions& options, std:
         std::string text;
         if (arg == "--ui") {
             if (!take(text)) {
-                return false;
-            }
-            if (text == "auto") {
+                ok = false;
+            } else if (text == "auto") {
                 options.mode = UiMode::Auto;
             } else if (text == "dashboard") {
                 options.mode = UiMode::Dashboard;
@@ -104,18 +108,18 @@ bool extract_ui_options(std::vector<std::string>& args, UiOptions& options, std:
                 options.mode = UiMode::Plain;
             } else {
                 error = "invalid value for --ui: " + text + " (expected auto, dashboard or plain)";
-                return false;
+                ok = false;
             }
         } else if (arg == "--refresh") {
-            if (!take(text)) {
-                return false;
-            }
             unsigned long long value = 0;
-            if (!parse_uint(text, value) || value < 100 || value > 5000) {
+            if (!take(text)) {
+                ok = false;
+            } else if (!parse_uint(text, value) || value < 100 || value > 5000) {
                 error = "invalid value for --refresh: " + text + " (expected 100 to 5000 milliseconds)";
-                return false;
+                ok = false;
+            } else {
+                options.refresh_ms = static_cast<int>(value);
             }
-            options.refresh_ms = static_cast<int>(value);
         } else if (arg == "--no-color") {
             options.color = false;
         } else if (arg == "--ascii") {
@@ -124,34 +128,40 @@ bool extract_ui_options(std::vector<std::string>& args, UiOptions& options, std:
             options.unicode = 1;
         } else if (arg == "--voltage") {
             if (!take(text)) {
-                return false;
-            }
-            if (text == "auto") {
+                ok = false;
+            } else if (text == "auto") {
                 options.voltage_probe = true;
             } else if (text == "off") {
                 options.voltage_probe = false;
             } else {
                 error = "invalid value for --voltage: " + text + " (expected auto or off)";
-                return false;
+                ok = false;
             }
         } else if (arg == "--duration") {
             if (!take(text)) {
-                return false;
-            }
-            if (!parse_duration(text, options.duration_seconds)) {
+                ok = false;
+            } else if (!parse_duration(text, options.duration_seconds)) {
                 error = "invalid value for --duration: " + text + " (expected seconds, 90s, 15m, 2h, 1d or HH:MM:SS)";
-                return false;
+                ok = false;
             }
         } else if (arg == "--log") {
             if (!take(options.log_path)) {
-                return false;
+                ok = false;
             }
         } else {
-            kept.push_back(arg);
+            kept.push_back(std::move(args[i]));
         }
     }
-    args.swap(kept);
-    return true;
+    if (ok) {
+        for (std::string& item : args) {
+            secure_clear(item);
+        }
+        args.swap(kept);
+    }
+    for (std::string& item : kept) {
+        secure_clear(item);
+    }
+    return ok;
 }
 
 void print_ui_usage(std::ostream& out)
@@ -169,7 +179,7 @@ void print_ui_usage(std::ostream& out)
            "\n"
            "Dashboard keys:\n"
            "  1 2 3   overview, hardware, search      Tab / arrows   next or previous view\n"
-           "  ?       help                            p   pause or resume      q   quit\n";
+           "  h       help                            p   pause or resume      q   quit\n";
 }
 
 UiOptions& global_ui_options()

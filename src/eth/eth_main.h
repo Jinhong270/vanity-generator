@@ -3,4 +3,4 @@
 #include <string>
 #include <vector>
 
-int eth_main(const std::vector<std::string>& args);
+int eth_main(std::vector<std::string>& args);

@@ -224,16 +224,18 @@ bool check_mnemonics(std::string& error)
                                       error)) {
             return false;
         }
-        std::string phrase;
+        SecureString phrase;
         uint8_t key[32];
         EthAddress address;
         if (!eth_mnemonic_derive(entropy.data(), params, phrase, key, address) ||
             eth_hex_lower(address.data(), address.size()) != vector.address_hex ||
             eth_checksum_address(address) != std::string("0x") + vector.checksum) {
             secure_wipe(key, sizeof(key));
+            secure_wipe(&params, sizeof(params));
             return fail(error, std::string("mnemonic derivation mismatch for entropy ") + vector.entropy_hex);
         }
         secure_wipe(key, sizeof(key));
+        secure_wipe(&params, sizeof(params));
     }
     return true;
 }
@@ -311,7 +313,7 @@ bool eth_gpu_mnemonic_self_test(std::string& error)
         std::vector<uint8_t> known;
         eth_hex_decode(vector.entropy_hex, known);
         const size_t length = known.size();
-        std::vector<uint8_t> entropy(3 * length);
+        SecureBytes entropy(3 * length);
         secure_random(entropy.data(), length);
         for (size_t i = 0; i < length; ++i) {
             entropy[length + i] = known[i];
@@ -327,7 +329,9 @@ bool eth_gpu_mnemonic_self_test(std::string& error)
             }
             std::vector<uint32_t> hits;
             uint32_t total = 0;
-            if (!gpu_eth_mnemonic_run(entropy.data(), 3, params, hits, total, error)) {
+            const bool ran = gpu_eth_mnemonic_run(entropy.data(), 3, params, hits, total, error);
+            secure_wipe(&params, sizeof(params));
+            if (!ran) {
                 return false;
             }
             const bool expect_hit = pass != 2;
@@ -339,5 +343,6 @@ bool eth_gpu_mnemonic_self_test(std::string& error)
         }
         secure_wipe(entropy.data(), entropy.size());
     }
+    secure_scrub_stack();
     return true;
 }

@@ -1,3 +1,5 @@
+#include <cstring>
+#include <cwchar>
 #include <iostream>
 #include <string>
 #include <utility>
@@ -10,6 +12,7 @@
 #include <shellapi.h>
 #endif
 
+#include "common/secure.h"
 #include "common/ui_options.h"
 #include "common/version.h"
 #include "gpg/gpg_cli.h"
@@ -27,6 +30,7 @@ std::vector<std::string> collect_arguments(int argc, char** argv)
     int wide_count = 0;
     LPWSTR* wide = CommandLineToArgvW(GetCommandLineW(), &wide_count);
     if (wide != nullptr) {
+        args.reserve(static_cast<size_t>(wide_count));
         for (int i = 0; i < wide_count; ++i) {
             const int size = WideCharToMultiByte(CP_UTF8, 0, wide[i], -1, nullptr, 0, nullptr, nullptr);
             std::string utf8(size > 1 ? static_cast<size_t>(size - 1) : 0u, '\0');
@@ -34,13 +38,20 @@ std::vector<std::string> collect_arguments(int argc, char** argv)
                 WideCharToMultiByte(CP_UTF8, 0, wide[i], -1, &utf8[0], size, nullptr, nullptr);
             }
             args.push_back(std::move(utf8));
+            secure_clear(utf8);
+            secure_wipe(wide[i], std::wcslen(wide[i]) * sizeof(wchar_t));
         }
         LocalFree(wide);
-        return args;
     }
 #endif
-    for (int i = 0; i < argc; ++i) {
-        args.emplace_back(argv[i]);
+    if (args.empty()) {
+        args.reserve(static_cast<size_t>(argc > 0 ? argc : 1));
+        for (int i = 0; i < argc; ++i) {
+            args.emplace_back(argv[i]);
+        }
+    }
+    for (int i = 1; i < argc; ++i) {
+        secure_wipe(argv[i], std::strlen(argv[i]));
     }
     return args;
 }
@@ -69,14 +80,8 @@ void print_main_usage(std::ostream& out)
            "Run \"vanity-generator <command> --help\" for the options of a command.\n";
 }
 
-}
-
-int main(int argc, char** argv)
+int run(std::vector<std::string>& args)
 {
-#if defined(_WIN32)
-    SetConsoleOutputCP(CP_UTF8);
-#endif
-    const std::vector<std::string> args = collect_arguments(argc, argv);
     for (size_t i = 1; i < args.size(); ++i) {
         if (args[i] == "--version" || args[i] == "-V") {
             print_version(std::cout);
@@ -87,7 +92,7 @@ int main(int argc, char** argv)
         print_main_usage(std::cerr);
         return 2;
     }
-    const std::string& command = args[1];
+    const std::string command = args[1];
     if (command == "version") {
         print_version(std::cout);
         return 0;
@@ -111,25 +116,47 @@ int main(int argc, char** argv)
         return 0;
     }
     std::vector<std::string> sub;
+    sub.reserve(args.size());
     sub.push_back(args[0] + " " + command);
-    sub.insert(sub.end(), args.begin() + 2, args.end());
+    for (size_t i = 2; i < args.size(); ++i) {
+        sub.push_back(std::move(args[i]));
+        secure_clear(args[i]);
+    }
+    int result = 2;
     if (command == "gpg" || command == "eth" || command == "monitor") {
         std::string error;
         if (!extract_ui_options(sub, global_ui_options(), error)) {
             std::cerr << "error: " << error << "\n";
-            return 2;
+        } else if (command == "gpg") {
+            result = gpg_main(sub);
+        } else if (command == "eth") {
+            result = eth_main(sub);
+        } else {
+            result = monitor_main(sub);
         }
+    } else {
+        std::cerr << "error: unknown command: " << command << "\n\n";
+        print_main_usage(std::cerr);
     }
-    if (command == "gpg") {
-        return gpg_main(sub);
+    for (std::string& item : sub) {
+        secure_clear(item);
     }
-    if (command == "eth") {
-        return eth_main(sub);
+    return result;
+}
+
+}
+
+int main(int argc, char** argv)
+{
+    secure_harden_process();
+#if defined(_WIN32)
+    SetConsoleOutputCP(CP_UTF8);
+#endif
+    std::vector<std::string> args = collect_arguments(argc, argv);
+    const int code = run(args);
+    for (std::string& item : args) {
+        secure_clear(item);
     }
-    if (command == "monitor") {
-        return monitor_main(sub);
-    }
-    std::cerr << "error: unknown command: " << command << "\n\n";
-    print_main_usage(std::cerr);
-    return 2;
+    secure_scrub_stack();
+    return code;
 }

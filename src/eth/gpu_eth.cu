@@ -2,6 +2,7 @@
 
 #include <cuda_runtime.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -15,6 +16,9 @@ namespace {
 constexpr int kKeyBlock = 128;
 constexpr int kMnemonicBlock = 128;
 constexpr uint32_t kMaxMnemonicHits = 256;
+constexpr size_t kScrubChunk = static_cast<size_t>(256) << 20;
+constexpr size_t kScrubMinChunk = static_cast<size_t>(16) << 20;
+constexpr size_t kScrubReserve = static_cast<size_t>(512) << 20;
 
 static_assert(sizeof(Aff) == 64, "unexpected affine point size");
 
@@ -34,6 +38,12 @@ Aff* g_table = nullptr;
 char* g_words = nullptr;
 MnemonicHits* g_hits = nullptr;
 size_t g_points_bytes = 0;
+size_t g_steps_bytes = 0;
+size_t g_table_bytes = 0;
+size_t g_words_bytes = 0;
+size_t g_hits_bytes = 0;
+int g_device = 0;
+bool g_mnemonic_used = false;
 
 std::string describe(const char* what, cudaError_t status)
 {
@@ -81,9 +91,54 @@ void release_buffer(void* pointer, size_t bytes)
     if (pointer != nullptr) {
         if (bytes != 0) {
             cudaMemset(pointer, 0, bytes);
+            cudaDeviceSynchronize();
         }
         cudaFree(pointer);
     }
+}
+
+void scrub_device_memory()
+{
+    cudaDeviceReset();
+    cudaGetLastError();
+    if (cudaSetDevice(g_device) != cudaSuccess) {
+        cudaGetLastError();
+        return;
+    }
+    size_t free_bytes = 0;
+    size_t total_bytes = 0;
+    if (cudaMemGetInfo(&free_bytes, &total_bytes) != cudaSuccess) {
+        cudaGetLastError();
+        return;
+    }
+    const size_t reserve = std::max<size_t>(kScrubReserve, total_bytes / 10);
+    size_t remaining = free_bytes > reserve ? free_bytes - reserve : 0;
+    size_t chunk = kScrubChunk;
+    std::vector<void*> blocks;
+    while (remaining >= kScrubMinChunk) {
+        if (chunk > remaining) {
+            chunk = remaining;
+        }
+        void* pointer = nullptr;
+        if (cudaMalloc(&pointer, chunk) != cudaSuccess) {
+            cudaGetLastError();
+            chunk /= 2;
+            if (chunk < kScrubMinChunk) {
+                break;
+            }
+            continue;
+        }
+        cudaMemset(pointer, 0, chunk);
+        blocks.push_back(pointer);
+        remaining -= chunk;
+    }
+    cudaDeviceSynchronize();
+    for (void* pointer : blocks) {
+        cudaFree(pointer);
+    }
+    cudaGetLastError();
+    cudaDeviceReset();
+    cudaGetLastError();
 }
 
 }
@@ -112,6 +167,7 @@ bool gpu_eth_init(int device, GpuInfo& info, std::string& error)
         error = describe("cannot select the CUDA device", status);
         return false;
     }
+    g_device = device;
     cudaDeviceProp properties;
     status = cudaGetDeviceProperties(&properties, device);
     if (status != cudaSuccess) {
@@ -127,14 +183,15 @@ bool gpu_eth_init(int device, GpuInfo& info, std::string& error)
     return true;
 }
 
-void gpu_eth_shutdown()
+void gpu_eth_shutdown(bool sweep_video_memory)
 {
+    cudaDeviceSynchronize();
     release_buffer(g_points, g_points_bytes);
-    release_buffer(g_steps, 0);
+    release_buffer(g_steps, g_steps_bytes);
     release_buffer(g_entropy, g_entropy_bytes);
-    release_buffer(g_table, 0);
-    release_buffer(g_words, 0);
-    release_buffer(g_hits, 0);
+    release_buffer(g_table, g_table_bytes);
+    release_buffer(g_words, g_words_bytes);
+    release_buffer(g_hits, g_hits_bytes);
     g_points = nullptr;
     g_steps = nullptr;
     g_entropy = nullptr;
@@ -142,7 +199,16 @@ void gpu_eth_shutdown()
     g_words = nullptr;
     g_hits = nullptr;
     g_points_bytes = 0;
+    g_steps_bytes = 0;
     g_entropy_bytes = 0;
+    g_table_bytes = 0;
+    g_words_bytes = 0;
+    g_hits_bytes = 0;
+    if (g_mnemonic_used && sweep_video_memory) {
+        scrub_device_memory();
+    }
+    g_mnemonic_used = false;
+    cudaGetLastError();
 }
 
 bool gpu_eth_key_prepare(uint32_t thread_count, std::string& error)
@@ -163,12 +229,13 @@ bool gpu_eth_key_prepare(uint32_t thread_count, std::string& error)
         error = describe("cannot allocate device memory", status);
         return false;
     }
-    status = cudaMalloc(reinterpret_cast<void**>(&g_steps), static_cast<size_t>(thread_count) * sizeof(uint32_t));
+    g_steps_bytes = static_cast<size_t>(thread_count) * sizeof(uint32_t);
+    status = cudaMalloc(reinterpret_cast<void**>(&g_steps), g_steps_bytes);
     if (status != cudaSuccess) {
         error = describe("cannot allocate device memory", status);
         return false;
     }
-    status = cudaMemset(g_steps, 0, static_cast<size_t>(thread_count) * sizeof(uint32_t));
+    status = cudaMemset(g_steps, 0, g_steps_bytes);
     if (status != cudaSuccess) {
         error = describe("cannot clear device memory", status);
         return false;
@@ -222,28 +289,32 @@ bool gpu_eth_mnemonic_prepare(uint32_t max_candidates, uint32_t entropy_len, std
         error = "invalid mnemonic batch configuration";
         return false;
     }
+    g_mnemonic_used = true;
     g_entropy_bytes = static_cast<size_t>(max_candidates) * entropy_len;
     cudaError_t status = cudaMalloc(reinterpret_cast<void**>(&g_entropy), g_entropy_bytes);
     if (status != cudaSuccess) {
         error = describe("cannot allocate device memory", status);
         return false;
     }
-    status = cudaMalloc(reinterpret_cast<void**>(&g_table), static_cast<size_t>(kBaseTableSize) * sizeof(Aff));
+    g_table_bytes = static_cast<size_t>(kBaseTableSize) * sizeof(Aff);
+    status = cudaMalloc(reinterpret_cast<void**>(&g_table), g_table_bytes);
     if (status != cudaSuccess) {
         error = describe("cannot allocate device memory", status);
         return false;
     }
-    status = cudaMalloc(reinterpret_cast<void**>(&g_words), static_cast<size_t>(kWordCount) * kWordSlot);
+    g_words_bytes = static_cast<size_t>(kWordCount) * kWordSlot;
+    status = cudaMalloc(reinterpret_cast<void**>(&g_words), g_words_bytes);
     if (status != cudaSuccess) {
         error = describe("cannot allocate device memory", status);
         return false;
     }
-    status = cudaMalloc(reinterpret_cast<void**>(&g_hits), sizeof(MnemonicHits));
+    g_hits_bytes = sizeof(MnemonicHits);
+    status = cudaMalloc(reinterpret_cast<void**>(&g_hits), g_hits_bytes);
     if (status != cudaSuccess) {
         error = describe("cannot allocate device memory", status);
         return false;
     }
-    status = cudaMemcpy(g_table, secp256k1_base_table(), static_cast<size_t>(kBaseTableSize) * sizeof(Aff), cudaMemcpyHostToDevice);
+    status = cudaMemcpy(g_table, secp256k1_base_table(), g_table_bytes, cudaMemcpyHostToDevice);
     if (status != cudaSuccess) {
         error = describe("cannot upload the base point table", status);
         return false;
@@ -292,6 +363,11 @@ bool gpu_eth_mnemonic_run(const uint8_t* entropy, uint32_t count, const EthMnemo
     status = cudaMemcpy(&host_hits, g_hits, sizeof(host_hits), cudaMemcpyDeviceToHost);
     if (status != cudaSuccess) {
         error = describe("cannot read the search results", status);
+        return false;
+    }
+    status = cudaMemset(g_entropy, 0, bytes);
+    if (status != cudaSuccess) {
+        error = describe("cannot clear device memory", status);
         return false;
     }
     total_hits = host_hits.count;

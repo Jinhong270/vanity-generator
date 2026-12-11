@@ -1,6 +1,7 @@
 #include "hash.h"
 
-#include <vector>
+#include <algorithm>
+#include <cstring>
 
 #include "secure.h"
 
@@ -53,21 +54,6 @@ inline uint32_t rotl32(uint32_t x, int n) { return (x << n) | (x >> (32 - n)); }
 inline uint32_t rotr32(uint32_t x, int n) { return (x >> n) | (x << (32 - n)); }
 inline uint64_t rotr64(uint64_t x, int n) { return (x >> n) | (x << (64 - n)); }
 
-std::vector<uint8_t> pad_message(const uint8_t* data, size_t size, size_t block_size, size_t length_size)
-{
-    std::vector<uint8_t> out(data, data + size);
-    out.push_back(0x80);
-    while ((out.size() + length_size) % block_size != 0) {
-        out.push_back(0);
-    }
-    const uint64_t bit_count = static_cast<uint64_t>(size) * 8;
-    for (size_t i = 0; i < length_size; ++i) {
-        const size_t shift = (length_size - 1 - i) * 8;
-        out.push_back(shift < 64 ? static_cast<uint8_t>(bit_count >> shift) : 0);
-    }
-    return out;
-}
-
 uint32_t load_be32(const uint8_t* p)
 {
     return (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | uint32_t(p[3]);
@@ -92,56 +78,161 @@ void store_be64(uint8_t* p, uint64_t v)
     store_be32(p + 4, static_cast<uint32_t>(v));
 }
 
+template <size_t Block, size_t LengthBytes>
+size_t build_tail(const uint8_t* data, size_t size, uint8_t* tail)
+{
+    const size_t remainder = size % Block;
+    std::memset(tail, 0, 2 * Block);
+    if (remainder > 0) {
+        std::memcpy(tail, data + (size - remainder), remainder);
+    }
+    tail[remainder] = 0x80;
+    const size_t blocks = (remainder + 1 + LengthBytes <= Block) ? 1 : 2;
+    const uint64_t bits = static_cast<uint64_t>(size) * 8;
+    for (size_t i = 0; i < 8; ++i) {
+        tail[blocks * Block - 1 - i] = static_cast<uint8_t>(bits >> (8 * i));
+    }
+    return blocks;
+}
+
+void sha1_compress(uint32_t h[5], const uint8_t* block)
+{
+    uint32_t w[80];
+    for (int i = 0; i < 16; ++i) {
+        w[i] = load_be32(block + 4 * i);
+    }
+    for (int i = 16; i < 80; ++i) {
+        w[i] = rotl32(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
+    }
+    uint32_t a = h[0], b = h[1], c = h[2], d = h[3], e = h[4];
+    for (int i = 0; i < 80; ++i) {
+        uint32_t f, k;
+        if (i < 20) {
+            f = (b & c) | (~b & d);
+            k = 0x5A827999u;
+        } else if (i < 40) {
+            f = b ^ c ^ d;
+            k = 0x6ED9EBA1u;
+        } else if (i < 60) {
+            f = (b & c) | (b & d) | (c & d);
+            k = 0x8F1BBCDCu;
+        } else {
+            f = b ^ c ^ d;
+            k = 0xCA62C1D6u;
+        }
+        const uint32_t temp = rotl32(a, 5) + f + e + k + w[i];
+        e = d;
+        d = c;
+        c = rotl32(b, 30);
+        b = a;
+        a = temp;
+    }
+    h[0] += a;
+    h[1] += b;
+    h[2] += c;
+    h[3] += d;
+    h[4] += e;
+    secure_wipe(w, sizeof(w));
+}
+
+void sha256_compress(uint32_t h[8], const uint8_t* block)
+{
+    uint32_t w[64];
+    for (int i = 0; i < 16; ++i) {
+        w[i] = load_be32(block + 4 * i);
+    }
+    for (int i = 16; i < 64; ++i) {
+        const uint32_t s0 = rotr32(w[i - 15], 7) ^ rotr32(w[i - 15], 18) ^ (w[i - 15] >> 3);
+        const uint32_t s1 = rotr32(w[i - 2], 17) ^ rotr32(w[i - 2], 19) ^ (w[i - 2] >> 10);
+        w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+    }
+    uint32_t a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+    for (int i = 0; i < 64; ++i) {
+        const uint32_t big_s1 = rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25);
+        const uint32_t ch = (e & f) ^ (~e & g);
+        const uint32_t t1 = hh + big_s1 + ch + kSha256K[i] + w[i];
+        const uint32_t big_s0 = rotr32(a, 2) ^ rotr32(a, 13) ^ rotr32(a, 22);
+        const uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
+        const uint32_t t2 = big_s0 + maj;
+        hh = g;
+        g = f;
+        f = e;
+        e = d + t1;
+        d = c;
+        c = b;
+        b = a;
+        a = t1 + t2;
+    }
+    h[0] += a;
+    h[1] += b;
+    h[2] += c;
+    h[3] += d;
+    h[4] += e;
+    h[5] += f;
+    h[6] += g;
+    h[7] += hh;
+    secure_wipe(w, sizeof(w));
+}
+
+void sha512_compress(uint64_t h[8], const uint8_t* block)
+{
+    uint64_t w[80];
+    for (int i = 0; i < 16; ++i) {
+        w[i] = load_be64(block + 8 * i);
+    }
+    for (int i = 16; i < 80; ++i) {
+        const uint64_t s0 = rotr64(w[i - 15], 1) ^ rotr64(w[i - 15], 8) ^ (w[i - 15] >> 7);
+        const uint64_t s1 = rotr64(w[i - 2], 19) ^ rotr64(w[i - 2], 61) ^ (w[i - 2] >> 6);
+        w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+    }
+    uint64_t a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+    for (int i = 0; i < 80; ++i) {
+        const uint64_t big_s1 = rotr64(e, 14) ^ rotr64(e, 18) ^ rotr64(e, 41);
+        const uint64_t ch = (e & f) ^ (~e & g);
+        const uint64_t t1 = hh + big_s1 + ch + kSha512K[i] + w[i];
+        const uint64_t big_s0 = rotr64(a, 28) ^ rotr64(a, 34) ^ rotr64(a, 39);
+        const uint64_t maj = (a & b) ^ (a & c) ^ (b & c);
+        const uint64_t t2 = big_s0 + maj;
+        hh = g;
+        g = f;
+        f = e;
+        e = d + t1;
+        d = c;
+        c = b;
+        b = a;
+        a = t1 + t2;
+    }
+    h[0] += a;
+    h[1] += b;
+    h[2] += c;
+    h[3] += d;
+    h[4] += e;
+    h[5] += f;
+    h[6] += g;
+    h[7] += hh;
+    secure_wipe(w, sizeof(w));
+}
+
 }
 
 Sha1Digest sha1(const uint8_t* data, size_t size)
 {
     uint32_t h[5] = {0x67452301u, 0xEFCDAB89u, 0x98BADCFEu, 0x10325476u, 0xC3D2E1F0u};
-    std::vector<uint8_t> message = pad_message(data, size, 64, 8);
-    for (size_t offset = 0; offset < message.size(); offset += 64) {
-        uint32_t w[80];
-        for (int i = 0; i < 16; ++i) {
-            w[i] = load_be32(&message[offset + 4 * i]);
-        }
-        for (int i = 16; i < 80; ++i) {
-            w[i] = rotl32(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
-        }
-        uint32_t a = h[0], b = h[1], c = h[2], d = h[3], e = h[4];
-        for (int i = 0; i < 80; ++i) {
-            uint32_t f, k;
-            if (i < 20) {
-                f = (b & c) | (~b & d);
-                k = 0x5A827999u;
-            } else if (i < 40) {
-                f = b ^ c ^ d;
-                k = 0x6ED9EBA1u;
-            } else if (i < 60) {
-                f = (b & c) | (b & d) | (c & d);
-                k = 0x8F1BBCDCu;
-            } else {
-                f = b ^ c ^ d;
-                k = 0xCA62C1D6u;
-            }
-            const uint32_t temp = rotl32(a, 5) + f + e + k + w[i];
-            e = d;
-            d = c;
-            c = rotl32(b, 30);
-            b = a;
-            a = temp;
-        }
-        h[0] += a;
-        h[1] += b;
-        h[2] += c;
-        h[3] += d;
-        h[4] += e;
-        secure_wipe(w, sizeof(w));
+    const size_t whole = size - size % 64;
+    for (size_t offset = 0; offset < whole; offset += 64) {
+        sha1_compress(h, data + offset);
     }
+    uint8_t tail[128];
+    const size_t blocks = build_tail<64, 8>(data, size, tail);
+    for (size_t b = 0; b < blocks; ++b) {
+        sha1_compress(h, tail + 64 * b);
+    }
+    secure_wipe(tail, sizeof(tail));
     Sha1Digest out;
     for (int i = 0; i < 5; ++i) {
         store_be32(&out[4 * i], h[i]);
     }
     secure_wipe(h, sizeof(h));
-    secure_wipe(message.data(), message.size());
     return out;
 }
 
@@ -151,102 +242,94 @@ Sha256Digest sha256(const uint8_t* data, size_t size)
     for (int i = 0; i < 8; ++i) {
         h[i] = kSha256Init[i];
     }
-    std::vector<uint8_t> message = pad_message(data, size, 64, 8);
-    for (size_t offset = 0; offset < message.size(); offset += 64) {
-        uint32_t w[64];
-        for (int i = 0; i < 16; ++i) {
-            w[i] = load_be32(&message[offset + 4 * i]);
-        }
-        for (int i = 16; i < 64; ++i) {
-            const uint32_t s0 = rotr32(w[i - 15], 7) ^ rotr32(w[i - 15], 18) ^ (w[i - 15] >> 3);
-            const uint32_t s1 = rotr32(w[i - 2], 17) ^ rotr32(w[i - 2], 19) ^ (w[i - 2] >> 10);
-            w[i] = w[i - 16] + s0 + w[i - 7] + s1;
-        }
-        uint32_t a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
-        for (int i = 0; i < 64; ++i) {
-            const uint32_t big_s1 = rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25);
-            const uint32_t ch = (e & f) ^ (~e & g);
-            const uint32_t t1 = hh + big_s1 + ch + kSha256K[i] + w[i];
-            const uint32_t big_s0 = rotr32(a, 2) ^ rotr32(a, 13) ^ rotr32(a, 22);
-            const uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
-            const uint32_t t2 = big_s0 + maj;
-            hh = g;
-            g = f;
-            f = e;
-            e = d + t1;
-            d = c;
-            c = b;
-            b = a;
-            a = t1 + t2;
-        }
-        h[0] += a;
-        h[1] += b;
-        h[2] += c;
-        h[3] += d;
-        h[4] += e;
-        h[5] += f;
-        h[6] += g;
-        h[7] += hh;
-        secure_wipe(w, sizeof(w));
+    const size_t whole = size - size % 64;
+    for (size_t offset = 0; offset < whole; offset += 64) {
+        sha256_compress(h, data + offset);
     }
+    uint8_t tail[128];
+    const size_t blocks = build_tail<64, 8>(data, size, tail);
+    for (size_t b = 0; b < blocks; ++b) {
+        sha256_compress(h, tail + 64 * b);
+    }
+    secure_wipe(tail, sizeof(tail));
     Sha256Digest out;
     for (int i = 0; i < 8; ++i) {
         store_be32(&out[4 * i], h[i]);
     }
     secure_wipe(h, sizeof(h));
-    secure_wipe(message.data(), message.size());
     return out;
 }
 
 Sha512Digest sha512(const uint8_t* data, size_t size)
 {
-    uint64_t h[8];
+    Sha512Stream stream;
+    stream.update(data, size);
+    return stream.finish();
+}
+
+Sha512Stream::Sha512Stream() : used_(0), total_(0)
+{
     for (int i = 0; i < 8; ++i) {
-        h[i] = kSha512Init[i];
+        state_[i] = kSha512Init[i];
     }
-    std::vector<uint8_t> message = pad_message(data, size, 128, 16);
-    for (size_t offset = 0; offset < message.size(); offset += 128) {
-        uint64_t w[80];
-        for (int i = 0; i < 16; ++i) {
-            w[i] = load_be64(&message[offset + 8 * i]);
-        }
-        for (int i = 16; i < 80; ++i) {
-            const uint64_t s0 = rotr64(w[i - 15], 1) ^ rotr64(w[i - 15], 8) ^ (w[i - 15] >> 7);
-            const uint64_t s1 = rotr64(w[i - 2], 19) ^ rotr64(w[i - 2], 61) ^ (w[i - 2] >> 6);
-            w[i] = w[i - 16] + s0 + w[i - 7] + s1;
-        }
-        uint64_t a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
-        for (int i = 0; i < 80; ++i) {
-            const uint64_t big_s1 = rotr64(e, 14) ^ rotr64(e, 18) ^ rotr64(e, 41);
-            const uint64_t ch = (e & f) ^ (~e & g);
-            const uint64_t t1 = hh + big_s1 + ch + kSha512K[i] + w[i];
-            const uint64_t big_s0 = rotr64(a, 28) ^ rotr64(a, 34) ^ rotr64(a, 39);
-            const uint64_t maj = (a & b) ^ (a & c) ^ (b & c);
-            const uint64_t t2 = big_s0 + maj;
-            hh = g;
-            g = f;
-            f = e;
-            e = d + t1;
-            d = c;
-            c = b;
-            b = a;
-            a = t1 + t2;
-        }
-        h[0] += a;
-        h[1] += b;
-        h[2] += c;
-        h[3] += d;
-        h[4] += e;
-        h[5] += f;
-        h[6] += g;
-        h[7] += hh;
-        secure_wipe(w, sizeof(w));
+    std::memset(buffer_, 0, sizeof(buffer_));
+}
+
+Sha512Stream::~Sha512Stream()
+{
+    secure_wipe(state_, sizeof(state_));
+    secure_wipe(buffer_, sizeof(buffer_));
+    used_ = 0;
+    total_ = 0;
+}
+
+void Sha512Stream::update(const uint8_t* data, size_t size)
+{
+    if (size == 0) {
+        return;
     }
+    total_ += size;
+    if (used_ > 0) {
+        const size_t take = std::min(size, sizeof(buffer_) - used_);
+        std::memcpy(buffer_ + used_, data, take);
+        used_ += take;
+        data += take;
+        size -= take;
+        if (used_ < sizeof(buffer_)) {
+            return;
+        }
+        sha512_compress(state_, buffer_);
+        used_ = 0;
+    }
+    while (size >= sizeof(buffer_)) {
+        sha512_compress(state_, data);
+        data += sizeof(buffer_);
+        size -= sizeof(buffer_);
+    }
+    if (size > 0) {
+        std::memcpy(buffer_, data, size);
+        used_ = size;
+    }
+}
+
+Sha512Digest Sha512Stream::finish()
+{
+    buffer_[used_++] = 0x80;
+    if (used_ > 112) {
+        std::memset(buffer_ + used_, 0, sizeof(buffer_) - used_);
+        sha512_compress(state_, buffer_);
+        used_ = 0;
+    }
+    std::memset(buffer_ + used_, 0, sizeof(buffer_) - used_);
+    store_be64(buffer_ + 112, total_ >> 61);
+    store_be64(buffer_ + 120, total_ << 3);
+    sha512_compress(state_, buffer_);
     Sha512Digest out;
     for (int i = 0; i < 8; ++i) {
-        store_be64(&out[8 * i], h[i]);
+        store_be64(&out[8 * i], state_[i]);
     }
-    secure_wipe(h, sizeof(h));
-    secure_wipe(message.data(), message.size());
+    secure_wipe(state_, sizeof(state_));
+    secure_wipe(buffer_, sizeof(buffer_));
+    used_ = 0;
     return out;
 }

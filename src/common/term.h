@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <string_view>
 
 namespace term {
 
@@ -21,7 +22,7 @@ bool color_allowed();
 bool input_begin();
 void input_end();
 int input_poll();
-void write_out(const std::string& text);
-void write_err(const std::string& text);
+void write_out(std::string_view text);
+void write_err(std::string_view text);
 
 }

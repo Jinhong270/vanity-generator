@@ -102,7 +102,7 @@ bool compose_pattern(EthOptions& options, std::string& error)
 
 }
 
-bool parse_eth_options(const std::vector<std::string>& args, EthOptions& options, std::string& error)
+bool parse_eth_options(std::vector<std::string>& args, EthOptions& options, std::string& error)
 {
     for (size_t i = 1; i < args.size(); ++i) {
         const std::string& arg = args[i];
@@ -166,9 +166,13 @@ bool parse_eth_options(const std::vector<std::string>& args, EthOptions& options
             options.words = static_cast<uint32_t>(number);
             options.words_set = true;
         } else if (arg == "--passphrase") {
-            if (!take(options.passphrase)) {
+            if (i + 1 >= args.size()) {
+                error = "missing value for " + arg;
                 return false;
             }
+            std::string& value = args[++i];
+            options.passphrase.assign(value.data(), value.size());
+            secure_clear(value);
             options.passphrase_set = true;
         } else if (arg == "--ask-passphrase") {
             options.ask_passphrase = true;
@@ -180,6 +184,8 @@ bool parse_eth_options(const std::vector<std::string>& args, EthOptions& options
             options.hide_secret = true;
         } else if (arg == "--case-sensitive") {
             options.case_sensitive = true;
+        } else if (arg == "--no-gpu-sweep") {
+            options.no_gpu_sweep = true;
         } else if (arg == "--count") {
             if (!take(text)) {
                 return false;
@@ -224,6 +230,10 @@ bool parse_eth_options(const std::vector<std::string>& args, EthOptions& options
         }
         if (options.passphrase_set || options.ask_passphrase) {
             error = "a passphrase only applies to --mode mnemonic";
+            return false;
+        }
+        if (options.no_gpu_sweep) {
+            error = "--no-gpu-sweep only applies to --mode mnemonic";
             return false;
         }
     }
@@ -280,6 +290,7 @@ void print_eth_usage(std::ostream& out)
            "  --threads <n>      CPU threads for generating start keys (key mode), default all\n"
            "  --output <file>    append the results, including the secrets, to this file\n"
            "  --hide-secret      do not print secrets to the console (needs --output)\n"
+           "  --no-gpu-sweep     mnemonic mode: skip the final overwrite of the free video memory\n"
            "  --help             show this text\n"
            "\n"
            "Examples:\n"

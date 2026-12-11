@@ -3,6 +3,34 @@
 All notable changes to this project are listed here. The project follows [Semantic Versioning](https://semver.org/).
 `vanity-generator --version` prints the version of the binary.
 
+## 1.2.0 - 2026-12-08
+
+### Security
+
+- Memory residue: every buffer that can hold a secret (seeds, private keys, recovery phrases, passphrases, key packets, armored private keys, the text that is printed or saved) now lives in `SecureBytes` / `SecureString`, standard containers with an allocator that overwrites the memory before it is released and keeps it in its own pages. Growing a string or vector, building text from temporaries and returning early can no longer leave a readable copy in freed heap memory. This removes the copies that 1.1.0 left behind in the result printing, in the OpenPGP key serialisation and signing, in the passphrase salt buffer and in the passphrase prompt.
+- The secure pages are locked in RAM (`VirtualLock` / `mlock`), so they are not written to the page file or swap while the program runs. If the system refuses, the search continues, everything is still wiped, and the program says so in the Search view and with a warning.
+- A stack scrubber overwrites the dead stack below every routine that handled key material (scalar multiplication, BIP32 derivation, signing, address derivation, result printing, passphrase input).
+- SHA-1, SHA-256 and SHA-512 no longer copy their input into a padded heap buffer. New streaming SHA-512 context (wipes itself) for Ed25519 signing, so the nonce prefix is never concatenated into a heap buffer.
+- Results are written with `WriteFile` / `WriteConsoleW` / `write` and no longer pass through the buffered C runtime streams. Redirected output on Windows keeps its CRLF line endings.
+- The BIP39 passphrase is read key by key without echo straight into secure memory (no iostream buffer, no growing string). `--passphrase` moves its value into secure memory at once and wipes every copy the program made of it, including `argv`. The passphrase salt blocks (`EthMnemonicParams`) are wiped on every exit path, also after the option check.
+- GPU: device buffers are zeroed and synchronised before they are freed; in mnemonic mode the entropy buffer is cleared after every batch, and when the search ends the CUDA context is destroyed and the free video memory is overwritten with zeros (a reserve of at least 512 MB or 10 % is left alone).
+- Process hardening: crash dialog and error-reporting hook off and no fast-fail report on `abort()` on Windows, core dumps off and non-dumpable on Linux, secure pages excluded from dumps. A failing random number generator now ends the process immediately without a crash report.
+- Output and log files: on Windows a new file gets an access list that only contains the current user and is excluded from content indexing; on Linux `O_CLOEXEC` and `fsync` were added (mode `0600` as before).
+- `tools/verify_eth.py` no longer prints the private key derived from a recovery phrase unless `--show-key` is given, and an invalid key or phrase no longer appears in the error message.
+- `SECURITY.md` has a new "Memory handling" section that lists what is done and, just as important, what cannot be done.
+
+### Added
+
+- `--no-gpu-sweep` (mnemonic mode): skips the final overwrite of the free video memory.
+
+### Changed
+
+- The help key of the dashboard is now `h` (it was `?`). `H` works as well.
+
+### Unchanged
+
+- Key generation, the search kernels, the self-tests, the output format and every existing command line option.
+
 ## 1.1.0 - 2026-11-30
 
 ### Added

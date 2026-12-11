@@ -16,6 +16,7 @@
 #define ENABLE_VIRTUAL_TERMINAL_PROCESSING 0x0004
 #endif
 #else
+#include <errno.h>
 #include <sys/ioctl.h>
 #include <termios.h>
 #include <unistd.h>
@@ -24,14 +25,6 @@
 namespace term {
 
 namespace {
-
-void write_stream(FILE* stream, const std::string& text)
-{
-    if (!text.empty()) {
-        std::fwrite(text.data(), 1, text.size(), stream);
-    }
-    std::fflush(stream);
-}
 
 std::string lowered(std::string text)
 {
@@ -83,11 +76,49 @@ bool enable_for(DWORD id, SavedMode& saved)
     return true;
 }
 
-void write_handle(DWORD id, FILE* stream, const std::string& text)
+bool write_all(HANDLE handle, const char* data, size_t size)
+{
+    size_t done = 0;
+    while (done < size) {
+        DWORD written = 0;
+        const DWORD chunk = static_cast<DWORD>(std::min<size_t>(size - done, 1u << 20));
+        if (WriteFile(handle, data + done, chunk, &written, nullptr) == 0 || written == 0) {
+            return false;
+        }
+        done += written;
+    }
+    return true;
+}
+
+void write_translated(HANDLE handle, std::string_view text)
+{
+    char buffer[4096];
+    size_t used = 0;
+    bool ok = true;
+    for (char c : text) {
+        if (used + 2 > sizeof(buffer)) {
+            ok = ok && write_all(handle, buffer, used);
+            used = 0;
+        }
+        if (c == '\n') {
+            buffer[used++] = '\r';
+        }
+        buffer[used++] = c;
+    }
+    if (ok && used > 0) {
+        write_all(handle, buffer, used);
+    }
+    secure_wipe(buffer, sizeof(buffer));
+}
+
+void write_handle(DWORD id, std::string_view text)
 {
     HANDLE handle = std_handle(id);
+    if (handle == nullptr || text.empty()) {
+        return;
+    }
     DWORD mode = 0;
-    if (handle != nullptr && GetConsoleMode(handle, &mode) != 0 && !text.empty()) {
+    if (GetConsoleMode(handle, &mode) != 0) {
         const int wide_size = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
         if (wide_size > 0) {
             std::wstring wide(static_cast<size_t>(wide_size), L'\0');
@@ -105,13 +136,28 @@ void write_handle(DWORD id, FILE* stream, const std::string& text)
             return;
         }
     }
-    write_stream(stream, text);
+    write_translated(handle, text);
 }
 
 #else
 
 termios g_saved_termios;
 bool g_raw_active = false;
+
+void write_fd(int fd, std::string_view text)
+{
+    size_t done = 0;
+    while (done < text.size()) {
+        const ssize_t n = write(fd, text.data() + done, text.size() - done);
+        if (n < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            return;
+        }
+        done += static_cast<size_t>(n);
+    }
+}
 
 #endif
 
@@ -222,14 +268,14 @@ int input_poll()
     return kKeyNone;
 }
 
-void write_out(const std::string& text)
+void write_out(std::string_view text)
 {
-    write_handle(STD_OUTPUT_HANDLE, stdout, text);
+    write_handle(STD_OUTPUT_HANDLE, text);
 }
 
-void write_err(const std::string& text)
+void write_err(std::string_view text)
 {
-    write_handle(STD_ERROR_HANDLE, stderr, text);
+    write_handle(STD_ERROR_HANDLE, text);
 }
 
 #else
@@ -348,14 +394,14 @@ int input_poll()
     return kKeyNone;
 }
 
-void write_out(const std::string& text)
+void write_out(std::string_view text)
 {
-    write_stream(stdout, text);
+    write_fd(STDOUT_FILENO, text);
 }
 
-void write_err(const std::string& text)
+void write_err(std::string_view text)
 {
-    write_stream(stderr, text);
+    write_fd(STDERR_FILENO, text);
 }
 
 #endif

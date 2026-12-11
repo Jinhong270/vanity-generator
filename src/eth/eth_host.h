@@ -8,6 +8,7 @@
 #include "eth_search.h"
 #include "../common/hash.h"
 #include "../common/pattern.h"
+#include "../common/secure.h"
 
 using EthAddress = Sha1Digest;
 
@@ -33,7 +34,14 @@ EthTarget eth_make_target(const Pattern& pattern, bool case_sensitive);
 uint32_t eth_case_letters(const EthTarget& target);
 bool eth_address_matches(const Pattern& pattern, const EthTarget& target, const EthAddress& address);
 
-bool eth_make_mnemonic_params(uint32_t words, const std::string& passphrase, const EthTarget& target, EthMnemonicParams& params,
-                              std::string& error);
-bool eth_mnemonic_derive(const uint8_t* entropy, const EthMnemonicParams& params, std::string& phrase, uint8_t key[32],
+bool eth_make_mnemonic_params(uint32_t words, const char* passphrase, size_t passphrase_size, const EthTarget& target,
+                              EthMnemonicParams& params, std::string& error);
+
+template <typename String>
+inline bool eth_make_mnemonic_params(uint32_t words, const String& passphrase, const EthTarget& target, EthMnemonicParams& params,
+                                     std::string& error)
+{
+    return eth_make_mnemonic_params(words, passphrase.data(), passphrase.size(), target, params, error);
+}
+bool eth_mnemonic_derive(const uint8_t* entropy, const EthMnemonicParams& params, SecureString& phrase, uint8_t key[32],
                          EthAddress& address);
