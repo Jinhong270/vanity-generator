@@ -28,3 +28,15 @@ std::string to_hex(const uint8_t* data, size_t size)
     }
     return out;
 }
+
+SecureString to_hex_secret(const uint8_t* data, size_t size, bool lowercase)
+{
+    const char* digits = lowercase ? "0123456789abcdef" : "0123456789ABCDEF";
+    SecureString out;
+    out.reserve(size * 2);
+    for (size_t i = 0; i < size; ++i) {
+        out.push_back(digits[data[i] >> 4]);
+        out.push_back(digits[data[i] & 15]);
+    }
+    return out;
+}

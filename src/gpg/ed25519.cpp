@@ -1,7 +1,6 @@
 #include "ed25519.h"
 
 #include <memory>
-#include <vector>
 
 #include "../common/hash.h"
 #include "../common/secure.h"
@@ -238,6 +237,7 @@ uint32_t u256_sub(U256& a, const U256& b)
 U256 reduce_mod_order(const uint8_t* bytes, size_t size)
 {
     U256 r{};
+    U256 reduced{};
     for (size_t bit = size * 8; bit-- > 0;) {
         uint32_t carry = (bytes[bit / 8] >> (bit % 8)) & 1u;
         for (int i = 0; i < 8; ++i) {
@@ -245,12 +245,13 @@ U256 reduce_mod_order(const uint8_t* bytes, size_t size)
             r[i] = (r[i] << 1) | carry;
             carry = next;
         }
-        U256 reduced = r;
+        reduced = r;
         const uint32_t keep = 0u - u256_sub(reduced, kOrder);
         for (int i = 0; i < 8; ++i) {
             r[i] = (r[i] & keep) | (reduced[i] & ~keep);
         }
     }
+    secure_wipe(reduced.data(), sizeof(reduced));
     return r;
 }
 
@@ -293,6 +294,7 @@ Ed25519Public ed25519_derive_public(const Ed25519Seed& seed)
     secure_wipe(h.data(), h.size());
     secure_wipe(scalar, sizeof(scalar));
     secure_wipe(&p, sizeof(p));
+    secure_scrub_stack();
     return pub;
 }
 
@@ -305,9 +307,13 @@ Ed25519Signature ed25519_sign(const Ed25519Seed& seed, const Ed25519Public& pub,
     }
     clamp_scalar(scalar);
 
-    std::vector<uint8_t> buffer(h.begin() + 32, h.end());
-    buffer.insert(buffer.end(), message, message + size);
-    Sha512Digest r_hash = sha512(buffer.data(), buffer.size());
+    Sha512Digest r_hash;
+    {
+        Sha512Stream stream;
+        stream.update(h.data() + 32, 32);
+        stream.update(message, size);
+        r_hash = stream.finish();
+    }
     U256 r = reduce_mod_order(r_hash.data(), r_hash.size());
     uint8_t r_bytes[32];
     store_le(r, r_bytes);
@@ -316,11 +322,14 @@ Ed25519Signature ed25519_sign(const Ed25519Seed& seed, const Ed25519Public& pub,
     Point r_point = scalar_mult_base(r_bytes);
     point_pack(sig.data(), r_point);
 
-    secure_wipe(buffer.data(), buffer.size());
-    buffer.assign(sig.begin(), sig.begin() + 32);
-    buffer.insert(buffer.end(), pub.begin(), pub.end());
-    buffer.insert(buffer.end(), message, message + size);
-    const Sha512Digest k_hash = sha512(buffer.data(), buffer.size());
+    Sha512Digest k_hash;
+    {
+        Sha512Stream stream;
+        stream.update(sig.data(), 32);
+        stream.update(pub.data(), pub.size());
+        stream.update(message, size);
+        k_hash = stream.finish();
+    }
     const U256 k = reduce_mod_order(k_hash.data(), k_hash.size());
 
     U256 a = load_le(scalar);
@@ -351,7 +360,6 @@ Ed25519Signature ed25519_sign(const Ed25519Seed& seed, const Ed25519Public& pub,
 
     secure_wipe(h.data(), h.size());
     secure_wipe(scalar, sizeof(scalar));
-    secure_wipe(buffer.data(), buffer.size());
     secure_wipe(r_hash.data(), r_hash.size());
     secure_wipe(r.data(), sizeof(r));
     secure_wipe(r_bytes, sizeof(r_bytes));
@@ -359,5 +367,6 @@ Ed25519Signature ed25519_sign(const Ed25519Seed& seed, const Ed25519Public& pub,
     secure_wipe(a.data(), sizeof(a));
     secure_wipe(product, sizeof(product));
     secure_wipe(wide, sizeof(wide));
+    secure_scrub_stack();
     return sig;
 }

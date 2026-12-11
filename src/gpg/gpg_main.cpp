@@ -39,7 +39,7 @@ void handle_signal(int)
 }
 
 struct Batch {
-    std::vector<Ed25519Seed> seeds;
+    std::vector<Ed25519Seed, SecureAllocator<Ed25519Seed>> seeds;
     std::vector<Ed25519Public> publics;
     std::vector<uint32_t> words;
 };
@@ -172,33 +172,58 @@ bool run_gpu_self_test(uint32_t first_timestamp, uint64_t window, std::string& e
 bool emit_result(Session& session, const Options& options, uint32_t index, const Ed25519Seed& seed, const Ed25519Public& pub,
                  uint32_t created, const Sha1Digest& fingerprint)
 {
-    std::string armored = openpgp_armored_secret_key(seed, pub, created, options.user_id);
+    SecureString armored = openpgp_armored_secret_key(seed, pub, created, options.user_id);
     const std::string fingerprint_hex = to_hex(fingerprint.data(), fingerprint.size());
 
-    std::string text = "\n=== match " + std::to_string(index) + " ===\n" + "fingerprint : " + fingerprint_hex + "\n" +
-                       "key id      : " + fingerprint_hex.substr(24) + "\n" + "created     : " + format_time(created) + " (unix " +
-                       std::to_string(created) + ")\n";
+    SecureString text;
+    text.reserve(armored.size() + 512);
+    text += "\n=== match ";
+    text += std::to_string(index);
+    text += " ===\nfingerprint : ";
+    text += fingerprint_hex;
+    text += "\nkey id      : ";
+    text += fingerprint_hex.substr(24);
+    text += "\ncreated     : ";
+    text += format_time(created);
+    text += " (unix ";
+    text += std::to_string(created);
+    text += ")\n";
 
     bool saved = false;
     if (!options.output.empty()) {
         std::string error;
         saved = append_private_file(options.output, armored, error);
         if (saved) {
-            text += "saved to    : " + options.output + "\n";
+            text += "saved to    : ";
+            text += options.output;
+            text += '\n';
         } else {
             session.warn("error: " + error + "; the private key is printed below instead");
         }
     }
     if (!saved || !options.hide_secret) {
-        std::string seed_hex = to_hex(seed.data(), seed.size());
-        text += "private key : " + seed_hex + "\n\n" + armored;
-        secure_wipe(&seed_hex[0], seed_hex.size());
+        const SecureString seed_hex = to_hex_secret(seed.data(), seed.size(), false);
+        text += "private key : ";
+        text += seed_hex;
+        text += "\n\n";
+        text += armored;
     }
     session.print(text);
     session.add_match(fingerprint_hex);
-    secure_wipe(&text[0], text.size());
-    secure_wipe(&armored[0], armored.size());
+    secure_clear(text);
+    secure_clear(armored);
+    secure_scrub_stack();
     return saved || options.output.empty();
+}
+
+void report_secret_memory(Session& session)
+{
+    if (secure_memory_locked()) {
+        session.add_note("secret buffers are locked in RAM and wiped after use");
+    } else {
+        session.add_note("secret buffers are wiped after use but could not be locked in RAM");
+        session.warn("warning: secret memory could not be locked in RAM, so the operating system may write it to disk (see SECURITY.md)");
+    }
 }
 
 }
@@ -303,12 +328,17 @@ int gpg_main(const std::vector<std::string>& args)
     uint64_t keys_done = 0;
     uint32_t found = 0;
     bool failed = false;
+    bool memory_reported = false;
     std::vector<GpuHit> hits;
 
     while (!stop_requested() && found < options.count && !failed) {
         Batch batch;
         if (!queue.pop(batch)) {
             break;
+        }
+        if (!memory_reported) {
+            memory_reported = true;
+            report_secret_memory(session);
         }
         for (uint64_t offset = 0; offset < window && !stop_requested() && found < options.count; offset += chunk) {
             session.wait_if_paused();
@@ -353,5 +383,6 @@ int gpg_main(const std::vector<std::string>& args)
     gpu_shutdown();
 
     session.finish(failed);
+    secure_scrub_stack();
     return ((found > 0 || session.ended_by_duration()) && !failed) ? 0 : 1;
 }

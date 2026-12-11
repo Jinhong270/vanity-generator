@@ -7,6 +7,7 @@
 #include <deque>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -50,7 +51,7 @@ public:
     void add_match(const std::string& label);
     void add_note(const std::string& text);
     void set_detail(const std::string& name, const std::string& value);
-    void print(const std::string& text);
+    void print(std::string_view text);
     void warn(const std::string& text);
     void wait_if_paused();
     bool ended_by_duration() const { return ended_by_duration_.load(); }

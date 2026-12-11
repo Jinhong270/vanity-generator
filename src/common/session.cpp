@@ -164,7 +164,7 @@ bool Session::start()
 
     if (!cfg_.ui.log_path.empty()) {
         std::string error;
-        if (!append_private_file(cfg_.ui.log_path, kLogHeader, error)) {
+        if (!append_private_file(cfg_.ui.log_path, std::string(kLogHeader), error)) {
             log_failed_ = true;
             term::write_err("warning: telemetry log disabled: " + error + "\n");
         }
@@ -270,7 +270,7 @@ double Session::active_seconds_locked(Clock::time_point now) const
     return std::max(0.0, wall - paused_total_ - paused_now);
 }
 
-void Session::print(const std::string& text)
+void Session::print(std::string_view text)
 {
     std::lock_guard<std::mutex> io(io_mutex_);
     const bool shared = dashboard_ && stdout_tty_;
@@ -427,7 +427,7 @@ void Session::apply_keys_locked(const std::vector<int>& keys, Clock::time_point 
             set_view(1);
         } else if (key == '3' && !cfg_.hardware_only) {
             set_view(2);
-        } else if (key == '?' || key == 'h' || key == 'H') {
+        } else if (key == 'h' || key == 'H') {
             set_view(view == 3 ? previous_view_ : 3);
         } else if (key == term::kKeyTab || key == term::kKeyRight) {
             set_view(next_view(view, 1));
@@ -815,7 +815,7 @@ Row Session::footer_row() const
         row.add(tab.key, view == tab.id ? Tone::Strong : Tone::Label);
         row.add(std::string(" ") + tab.name + "  ", view == tab.id ? Tone::Strong : Tone::Dim);
     }
-    row.add("?", view == 3 ? Tone::Strong : Tone::Label);
+    row.add("h", view == 3 ? Tone::Strong : Tone::Label);
     row.add(" Help   ", view == 3 ? Tone::Strong : Tone::Dim);
     if (!cfg_.hardware_only) {
         row.add("p", Tone::Label);
@@ -1223,8 +1223,8 @@ std::vector<Row> Session::view_help(const Layout& l) const
     const bool search = !cfg_.hardware_only;
     rows.push_back(header_row(l));
     rows.push_back(rule_row(l));
-    rows.push_back(text_row("KEYS", search ? "1 2 3 switch view    Tab or arrows next view    ? close help"
-                                           : "1 2 switch view    Tab or arrows next view    ? close help"));
+    rows.push_back(text_row("KEYS", search ? "1 2 3 switch view    Tab or arrows next view    h close help"
+                                           : "1 2 switch view    Tab or arrows next view    h close help"));
     if (search) {
         rows.push_back(text_row("", "p pause or resume (the GPU idles while paused)"));
     }

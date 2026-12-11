@@ -1,12 +1,10 @@
 #include "openpgp.h"
 
-#include <vector>
-
 #include "../common/secure.h"
 
 namespace {
 
-using Bytes = std::vector<uint8_t>;
+using Bytes = SecureBytes;
 
 constexpr uint8_t kEd25519Oid[9] = {0x2B, 0x06, 0x01, 0x04, 0x01, 0xDA, 0x47, 0x0F, 0x01};
 constexpr uint8_t kAlgorithmEdDsa = 22;
@@ -76,6 +74,7 @@ void put_packet(Bytes& out, uint8_t tag, const Bytes& body)
 Bytes public_key_body(const Ed25519Public& pub, uint32_t created)
 {
     Bytes body;
+    body.reserve(64);
     body.push_back(4);
     put_u32(body, created);
     body.push_back(kAlgorithmEdDsa);
@@ -93,8 +92,10 @@ Bytes public_key_body(const Ed25519Public& pub, uint32_t created)
 Bytes secret_key_body(const Ed25519Seed& seed, const Ed25519Public& pub, uint32_t created)
 {
     Bytes body = public_key_body(pub, created);
+    body.reserve(body.size() + 40);
     body.push_back(0);
     Bytes secret;
+    secret.reserve(40);
     put_mpi(secret, seed.data(), seed.size());
     uint32_t checksum = 0;
     for (uint8_t v : secret) {
@@ -121,10 +122,11 @@ uint32_t crc24(const Bytes& data)
     return crc & 0xFFFFFFu;
 }
 
-std::string base64_encode(const uint8_t* data, size_t size)
+SecureString base64_encode(const uint8_t* data, size_t size)
 {
     static const char kAlphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    std::string out;
+    SecureString out;
+    out.reserve((size + 2) / 3 * 4 + 4);
     for (size_t i = 0; i < size; i += 3) {
         uint32_t v = static_cast<uint32_t>(data[i]) << 16;
         if (i + 1 < size) {
@@ -141,14 +143,16 @@ std::string base64_encode(const uint8_t* data, size_t size)
     return out;
 }
 
-std::string armor(const Bytes& data, const char* label)
+SecureString armor(const Bytes& data, const char* label)
 {
-    std::string out = "-----BEGIN ";
+    const SecureString body = base64_encode(data.data(), data.size());
+    SecureString out;
+    out.reserve(body.size() + body.size() / 64 + 128);
+    out += "-----BEGIN ";
     out += label;
     out += "-----\n\n";
-    const std::string body = base64_encode(data.data(), data.size());
     for (size_t i = 0; i < body.size(); i += 64) {
-        out += body.substr(i, 64);
+        out.append(body, i, 64);
         out += '\n';
     }
     const uint32_t crc = crc24(data);
@@ -167,13 +171,14 @@ Sha1Digest openpgp_fingerprint(const Ed25519Public& pub, uint32_t created)
 {
     const Bytes body = public_key_body(pub, created);
     Bytes message;
+    message.reserve(body.size() + 3);
     message.push_back(0x99);
     put_u16(message, body.size());
     message.insert(message.end(), body.begin(), body.end());
     return sha1(message.data(), message.size());
 }
 
-std::string openpgp_armored_secret_key(const Ed25519Seed& seed, const Ed25519Public& pub, uint32_t created, const std::string& user_id)
+SecureString openpgp_armored_secret_key(const Ed25519Seed& seed, const Ed25519Public& pub, uint32_t created, const std::string& user_id)
 {
     const Bytes key_body = public_key_body(pub, created);
     const Sha1Digest fingerprint = openpgp_fingerprint(pub, created);
@@ -237,11 +242,13 @@ std::string openpgp_armored_secret_key(const Ed25519Seed& seed, const Ed25519Pub
 
     Bytes secret_body = secret_key_body(seed, pub, created);
     Bytes packets;
+    packets.reserve(secret_body.size() + uid.size() + signature_body.size() + 32);
     put_packet(packets, 5, secret_body);
     put_packet(packets, 13, uid);
     put_packet(packets, 2, signature_body);
-    const std::string armored = armor(packets, "PGP PRIVATE KEY BLOCK");
+    SecureString armored = armor(packets, "PGP PRIVATE KEY BLOCK");
     secure_wipe(secret_body.data(), secret_body.size());
     secure_wipe(packets.data(), packets.size());
+    secure_scrub_stack();
     return armored;
 }

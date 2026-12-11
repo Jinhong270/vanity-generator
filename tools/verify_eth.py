@@ -272,7 +272,7 @@ def check_mnemonic(phrase):
     bits = ""
     for word in words:
         if word not in index:
-            return "unknown word: %s" % word
+            return "a word is not in the BIP39 word list"
         bits += format(index[word], "011b")
     entropy_bits = len(bits) * 32 // 33
     entropy = int(bits[:entropy_bits], 2).to_bytes(entropy_bits // 8, "big")
@@ -301,19 +301,27 @@ def read_value(prompt, visible):
     return input(prompt) if visible else getpass.getpass(prompt)
 
 
+def parse_private_key(text):
+    text = "".join(text.split())
+    text = text[2:] if text[:2] in ("0x", "0X") else text
+    if len(text) != 64 or any(c not in "0123456789abcdefABCDEF" for c in text):
+        return None
+    key = int(text, 16)
+    return key if 0 < key < N else None
+
+
 def main():
     parser = argparse.ArgumentParser(description="Independent check of an Ethereum private key or recovery phrase.")
     parser.add_argument("kind", choices=["key", "mnemonic"], help="what to check")
     parser.add_argument("--expect", help="address that the result must match")
     parser.add_argument("--visible", action="store_true", help="echo what you type")
+    parser.add_argument("--show-key", action="store_true", help="also print the private key derived from a recovery phrase")
     args = parser.parse_args()
 
     if args.kind == "key":
-        text = read_value("Private key (hex): ", args.visible).strip()
-        text = text[2:] if text[:2] in ("0x", "0X") else text
-        key = int(text, 16)
-        if not 0 < key < N:
-            sys.exit("error: not a valid secp256k1 private key")
+        key = parse_private_key(read_value("Private key (hex): ", args.visible))
+        if key is None:
+            sys.exit("error: not a valid secp256k1 private key (64 hexadecimal digits expected)")
     else:
         phrase = " ".join(read_value("Recovery phrase: ", args.visible).split())
         problem = check_mnemonic(phrase)
@@ -322,7 +330,10 @@ def main():
         passphrase = read_value("Passphrase (empty for none): ", args.visible)
         key = derive_key(phrase, passphrase)
         print("path            : m/44'/60'/0'/0/0")
-        print("private key     : 0x%064x" % key)
+        if args.show_key:
+            print("private key     : 0x%064x" % key)
+        else:
+            print("private key     : hidden (use --show-key to print it)")
 
     address = checksum_address(address_of(key))
     print("address         : " + address)

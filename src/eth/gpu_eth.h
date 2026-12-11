@@ -8,7 +8,7 @@
 #include "../common/gpu_info.h"
 
 bool gpu_eth_init(int device, GpuInfo& info, std::string& error);
-void gpu_eth_shutdown();
+void gpu_eth_shutdown(bool sweep_video_memory);
 
 bool gpu_eth_key_prepare(uint32_t thread_count, std::string& error);
 bool gpu_eth_key_load(uint32_t first_thread, uint32_t count, const uint32_t* points, std::string& error);

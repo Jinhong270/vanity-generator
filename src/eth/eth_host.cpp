@@ -193,6 +193,7 @@ bool eth_public_point(const uint8_t key[32], uint32_t point[16])
         secure_wipe(&projective, sizeof(projective));
     }
     secure_wipe(&scalar, sizeof(scalar));
+    secure_scrub_stack();
     return ok;
 }
 
@@ -203,6 +204,7 @@ bool eth_address_from_key(const uint8_t key[32], EthAddress& address)
     uint32_t words[5];
     bool ok = sc_is_valid(scalar) && eth_address_words(scalar, tables().base.data(), words);
     secure_wipe(&scalar, sizeof(scalar));
+    secure_scrub_stack();
     if (!ok) {
         return false;
     }
@@ -241,6 +243,7 @@ void keccak256(const uint8_t* data, size_t size, uint8_t out[32])
         store_le64(out + 8 * i, state[i]);
     }
     secure_wipe(state, sizeof(state));
+    secure_wipe(block, sizeof(block));
 }
 
 std::string eth_hex_lower(const uint8_t* data, size_t size)
@@ -339,19 +342,19 @@ bool eth_address_matches(const Pattern& pattern, const EthTarget& target, const 
     return true;
 }
 
-bool eth_make_mnemonic_params(uint32_t words, const std::string& passphrase, const EthTarget& target, EthMnemonicParams& params,
-                              std::string& error)
+bool eth_make_mnemonic_params(uint32_t words, const char* passphrase, size_t passphrase_size, const EthTarget& target,
+                              EthMnemonicParams& params, std::string& error)
 {
     if (words != 12 && words != 24) {
         error = "the mnemonic length must be 12 or 24 words";
         return false;
     }
-    if (passphrase.size() > kEthMaxPassphrase) {
+    if (passphrase_size > kEthMaxPassphrase) {
         error = "the passphrase must not be longer than " + std::to_string(kEthMaxPassphrase) + " characters";
         return false;
     }
-    for (char ch : passphrase) {
-        const unsigned char c = static_cast<unsigned char>(ch);
+    for (size_t i = 0; i < passphrase_size; ++i) {
+        const unsigned char c = static_cast<unsigned char>(passphrase[i]);
         if (c < 0x20 || c > 0x7E) {
             error = "the passphrase may only contain printable ASCII characters (other text would need Unicode NFKD normalization, which is not implemented, and could give a different wallet in other software)";
             return false;
@@ -360,10 +363,11 @@ bool eth_make_mnemonic_params(uint32_t words, const std::string& passphrase, con
     params = EthMnemonicParams{};
     params.entropy_len = words == 12 ? 16u : 32u;
     params.target = target;
-    std::vector<uint8_t> message;
+    SecureBytes message;
+    message.reserve(512);
     const std::string label = "mnemonic";
     message.insert(message.end(), label.begin(), label.end());
-    message.insert(message.end(), passphrase.begin(), passphrase.end());
+    message.insert(message.end(), passphrase, passphrase + passphrase_size);
     message.push_back(0);
     message.push_back(0);
     message.push_back(0);
@@ -382,6 +386,7 @@ bool eth_make_mnemonic_params(uint32_t words, const std::string& passphrase, con
     params.salt_blocks = static_cast<uint32_t>(message.size() / 128);
     if (params.salt_blocks > kEthMaxSaltBlocks) {
         error = "the passphrase is too long";
+        secure_wipe(&params, sizeof(params));
         return false;
     }
     for (uint32_t b = 0; b < params.salt_blocks; ++b) {
@@ -390,10 +395,11 @@ bool eth_make_mnemonic_params(uint32_t words, const std::string& passphrase, con
         }
     }
     secure_wipe(message.data(), message.size());
+    secure_scrub_stack();
     return true;
 }
 
-bool eth_mnemonic_derive(const uint8_t* entropy, const EthMnemonicParams& params, std::string& phrase, uint8_t key[32],
+bool eth_mnemonic_derive(const uint8_t* entropy, const EthMnemonicParams& params, SecureString& phrase, uint8_t key[32],
                          EthAddress& address)
 {
     uint8_t buffer[kMnemonicMaxBytes];
@@ -414,7 +420,9 @@ bool eth_mnemonic_derive(const uint8_t* entropy, const EthMnemonicParams& params
     secure_wipe(opad, sizeof(opad));
     secure_wipe(seed, sizeof(seed));
     secure_wipe(&scalar, sizeof(scalar));
+    secure_scrub_stack();
     if (!derived) {
+        secure_clear(phrase);
         return false;
     }
     return eth_address_from_key(key, address);

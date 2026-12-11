@@ -2,7 +2,7 @@
 
 GPU-accelerated vanity generator for **OpenPGP (GnuPG) keys** and **Ethereum addresses**, with a live dashboard that shows search speed, board power, GPU voltage and energy efficiency. Command line only. Written for NVIDIA GPUs, including the RTX 50 series (CUDA, `sm_120`).
 
-Current version: **v1.1.0**. Print it with `vanity-generator --version`; the history is in [CHANGELOG.md](CHANGELOG.md).
+Current version: **v1.2.0**. Print it with `vanity-generator --version`; the history is in [CHANGELOG.md](CHANGELOG.md).
 
 The program has three sub-commands. Each one has its own help, so the options of one never get mixed up with the other:
 
@@ -36,7 +36,7 @@ In an interactive terminal the generators draw a live panel under their output i
 Example of the overview (the numbers are made up, the layout is real):
 
 ```
- vanity-generator v1.1.0 · eth · private key                              00:04:12  ● RUNNING
+ vanity-generator v1.2.0 · eth · private key                              00:04:12  ● RUNNING
  NVIDIA GeForce RTX 5090 · sm_120 · 170 SM · 32 GB · PCIe Gen5 x16 · driver 581.42
  ───────────────────────────────────────────────────────────────────────────────────────────────
  SPEED       1.84 GH/s    ▅▆▇██▇▇██▇█▇▇▇█████▇██▇██▇██  avg 1.82 GH/s · peak 1.91 GH/s
@@ -50,7 +50,7 @@ Example of the overview (the numbers are made up, the layout is real):
  SEARCH      checked 4.12T · found 0/1 · expect 4.29G per match
  ETA         mean 2.3 s · median 1.6 s · 90% within 5.3 s
  ───────────────────────────────────────────────────────────────────────────────────────────────
- 1 Overview  2 Hardware  3 Search  ? Help   p pause   q quit
+ 1 Overview  2 Hardware  3 Search  h Help   p pause   q quit
 ```
 
 | View | Key | Shows |
@@ -58,7 +58,7 @@ Example of the overview (the numbers are made up, the layout is real):
 | Overview | `1` | speed, board power, GPU voltage, efficiency, temperature, clocks, throttling and search progress |
 | Hardware | `2` | now, minimum, average and maximum of every sensor, power limit, throttle reasons, PCIe link, energy used |
 | Search | `3` | pattern, difficulty, work done, time to the next match, the matches found and notes |
-| Help | `?` | keys and the meaning of the numbers |
+| Help | `h` | keys and the meaning of the numbers |
 
 Other keys: `Tab` and the arrow keys switch views, `p` pauses and resumes the search (the GPU idles while paused and the paused time is not counted), `q` quits. `Ctrl+C` works as well. The header shows the version, the running time, and `/ time` when `--duration` is set.
 
@@ -109,13 +109,13 @@ Empty cells mean that the value was not available. `energy_j` is the energy used
 vanity-generator monitor [--device <n>] [display options]
 ```
 
-Shows the hardware view of GPU number `n` (as listed by `nvidia-smi`, default 0) without running a search. It is a quick way to see which sensors your driver reports, including the voltage. Keys: `1` and `2` switch views, `?` shows help, `q` quits.
+Shows the hardware view of GPU number `n` (as listed by `nvidia-smi`, default 0) without running a search. It is a quick way to see which sensors your driver reports, including the voltage. Keys: `1` and `2` switch views, `h` shows help, `q` quits.
 
 ## Project layout
 
 ```
 src/main.cpp          command dispatcher (gpg, eth, monitor, help, version)
-src/common/           shared code: secure random numbers, hashing, pattern parser, console input, formatting,
+src/common/           shared code: secure memory and random numbers, hashing, pattern parser, console input, formatting,
                       dashboard (session, render, term, telemetry, ui_options), version.h
 src/gpg/              OpenPGP generator: Ed25519, key packets, CUDA kernel, command line
 src/eth/              Ethereum generator: secp256k1, Keccak-256, BIP39/BIP32, CUDA kernels, command line, self-tests
@@ -161,7 +161,7 @@ Mnemonic mode is much slower than key mode because every candidate needs a full 
 Mnemonic options:
 
 - `--words 12` or `--words 24` selects the phrase length (128 or 256 bits of entropy).
-- `--ask-passphrase` asks for an optional BIP39 passphrase ("25th word") without echo. `--passphrase <text>` does the same from the command line, but the text may end up in your shell history. Only printable ASCII is accepted, because other characters would need Unicode NFKD normalization, which is not implemented, and could give a different wallet in other software.
+- `--ask-passphrase` asks for an optional BIP39 passphrase ("25th word") without echo. `--passphrase <text>` does the same from the command line, but the text may end up in your shell history and in process listings, so prefer `--ask-passphrase`. Only printable ASCII is accepted, because other characters would need Unicode NFKD normalization, which is not implemented, and could give a different wallet in other software.
 - The passphrase is never written to the output file. Without it the recovery phrase leads to a different, empty wallet, so keep it safe. Make sure that the wallet you use supports a BIP39 passphrase before you rely on it: hardware wallets usually do, while some software wallets (MetaMask, at the time of writing) have no passphrase field.
 
 ### Patterns
@@ -198,13 +198,14 @@ Wallets and block explorers show an address with mixed upper and lower case lett
 | `--case-sensitive` | also match the case of the pattern letters against the EIP-55 checksum casing, default off |
 | `--mode <key\|mnemonic>` | candidate type, default `key` |
 | `--words <12\|24>` | phrase length, default 12 (mnemonic mode) |
-| `--passphrase <text>` | BIP39 passphrase (mnemonic mode) |
+| `--passphrase <text>` | BIP39 passphrase (mnemonic mode), visible in shell history and process listings |
 | `--ask-passphrase` | ask for the BIP39 passphrase without echo (mnemonic mode) |
 | `--count <n>` | number of matches to find, default 1 |
 | `--device <n>` | CUDA device index, default 0 |
 | `--threads <n>` | CPU threads for generating start keys (key mode), default all |
-| `--output <file>` | append the results, including the secrets, to this file |
+| `--output <file>` | append the results, including the secrets, to this file (created readable by your user only) |
 | `--hide-secret` | do not print secrets to the console, needs `--output` |
+| `--no-gpu-sweep` | mnemonic mode: skip the final overwrite of the free video memory (see [SECURITY.md](SECURITY.md)) |
 
 The display options of the dashboard are listed above. Press `Ctrl+C` or `q` to stop.
 
@@ -233,7 +234,7 @@ private key : 0x<64 hex digits>
 
 In key mode there is no `path` and no `mnemonic` line. With `--output` the same information is appended to the file; with `--hide-secret` the `mnemonic` and `private key` lines stay out of the console.
 
-Name output files `*.secret` (or `*.asc`, `*.gpg`): these names are in `.gitignore`. Never commit generated keys to Git, and delete the file after you have stored the key in your wallet.
+Name output files `*.secret` (or `*.asc`, `*.gpg`): these names are in `.gitignore`. Never commit generated keys to Git, and delete the file after you have stored the key in your wallet. On Windows a new output file gets an access list that only contains your user account and is excluded from content indexing; on Linux it is created with mode `0600`.
 
 ### Using the result
 
@@ -246,6 +247,8 @@ Before you put funds on a vanity address, check it with an independent implement
 python tools/verify_eth.py key --expect 0x<address>
 python tools/verify_eth.py mnemonic --expect 0x<address>
 ```
+
+For a recovery phrase the script does not print the derived private key unless you add `--show-key`. Python cannot wipe its memory, so run the script on an offline machine and close the terminal afterwards.
 
 Then send a small test amount first and make sure you can move it out again.
 
@@ -299,7 +302,7 @@ A single run of `*` is stretched to fill the 40 digits. A pattern with several `
 | `--count <n>` | number of matches to find, default 1 |
 | `--device <n>` | CUDA device index, default 0 |
 | `--threads <n>` | CPU threads for key generation, default all |
-| `--output <file>` | append armored private keys to this file |
+| `--output <file>` | append armored private keys to this file (created readable by your user only) |
 | `--hide-secret` | do not print private keys to the console, needs `--output` |
 
 Times are Unix seconds, `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM:SS`, all in UTC. The display options of the dashboard are listed above. Press `Ctrl+C` or `q` to stop.
@@ -344,7 +347,7 @@ See [SECURITY.md](SECURITY.md) for the full model. In short:
 - Every secret comes straight from the operating system CSPRNG (`BCryptGenRandom` on Windows, `getrandom` on Linux). There is no pseudo random generator, no small seed and no user supplied seed, which avoids the weak-seed flaw that made the Profanity vanity address generator exploitable.
 - Ethereum key mode starts every GPU search lane from its own fresh 256-bit random key, retires a lane as soon as it finds a match, and only ever shows the GPU public points. Mnemonic mode draws fresh entropy for every single candidate.
 - The program makes no network requests and links no networking library. The dashboard reads GPU sensors through NVML and, for the voltage, runs `nvidia-smi` from the driver directory; neither ever sees key material, and the panel never draws it.
-- Secret material is wiped from memory after use and secret-dependent table lookups are constant time.
+- Secret material lives in locked, wipe-on-free memory, is overwritten after use (including copies in temporary strings, the stack and the GPU buffers) and is never written through the C runtime's buffered streams. Crash reporting and core dumps are switched off for the process (best effort). Secret-dependent table lookups are constant time.
 - Every GPU hit is verified on the CPU, and the `eth` generator runs known-answer self-tests (including public test vectors such as the `abandon ... about` recovery phrase) on the CPU and the GPU at start-up.
 - This project has not been independently audited. Generate important keys on a trusted, offline machine and verify them with `tools/verify_eth.py` or another independent tool.
 
@@ -356,6 +359,7 @@ See [SECURITY.md](SECURITY.md) for the full model. In short:
 - `GPU self-test failed`: the GPU produced a wrong result for a known test. Do not use the program on this machine until the cause is found (overclocking, an unstable GPU or a broken driver are the usual suspects).
 - The dashboard shows `no telemetry`: NVML (`nvml.dll`) was not found or does not know the GPU. Run `vanity-generator monitor` to see the reason. The generators work without it.
 - `VOLTAGE n/a`: your driver does not report a core voltage through `nvidia-smi -q -d VOLTAGE`. Run that command yourself; if it prints `N/A` too, there is nothing the program can read.
+- `warning: secret memory could not be locked in RAM`: the operating system refused to pin the secret buffers (on Linux the `memlock` limit is too low, on Windows the working-set quota could not be raised). The search still works and every secret is still wiped, but the system may page it out; see [SECURITY.md](SECURITY.md).
 - The panel looks broken in an old console: use Windows Terminal, or add `--ascii`, or use `--ui plain`.
 
 ## License
