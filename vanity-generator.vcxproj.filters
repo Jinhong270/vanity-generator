@@ -30,6 +30,9 @@
     <Filter Include="Header Files\monitor">
       <UniqueIdentifier>{340BB62E-DD94-5856-BB3C-4D503798A62B}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Header Files\tron">
+      <UniqueIdentifier>{7C1E9B52-3F0A-5D4C-9E61-2B8A4F7D1C35}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Source Files">
       <UniqueIdentifier>{A28293BF-3E6B-5AA2-8FEE-C2F01AA66FC3}</UniqueIdentifier>
       <Extensions>cpp;c;cc;cxx;c++;cppm;ixx;def;odl;idl;hpj;bat;asm;asmx</Extensions>
@@ -45,6 +48,9 @@
     </Filter>
     <Filter Include="Source Files\monitor">
       <UniqueIdentifier>{B44CF944-0D9D-54BC-9729-77D65B274B95}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\tron">
+      <UniqueIdentifier>{E4B7A2D9-6C18-5F3E-8A05-9D2C1E6B4A78}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
   <ItemGroup>
@@ -107,6 +113,18 @@
     </ClCompile>
     <ClCompile Include="src\eth\eth_selftest.cpp">
       <Filter>Source Files\eth</Filter>
+    </ClCompile>
+    <ClCompile Include="src\tron\tron_cli.cpp">
+      <Filter>Source Files\tron</Filter>
+    </ClCompile>
+    <ClCompile Include="src\tron\tron_host.cpp">
+      <Filter>Source Files\tron</Filter>
+    </ClCompile>
+    <ClCompile Include="src\tron\tron_main.cpp">
+      <Filter>Source Files\tron</Filter>
+    </ClCompile>
+    <ClCompile Include="src\tron\tron_selftest.cpp">
+      <Filter>Source Files\tron</Filter>
     </ClCompile>
     <ClCompile Include="src\monitor\monitor_main.cpp">
       <Filter>Source Files\monitor</Filter>
@@ -205,6 +223,21 @@
     </ClInclude>
     <ClInclude Include="src\eth\sha2.h">
       <Filter>Header Files\eth</Filter>
+    </ClInclude>
+    <ClInclude Include="src\tron\tron_cli.h">
+      <Filter>Header Files\tron</Filter>
+    </ClInclude>
+    <ClInclude Include="src\tron\tron_host.h">
+      <Filter>Header Files\tron</Filter>
+    </ClInclude>
+    <ClInclude Include="src\tron\tron_main.h">
+      <Filter>Header Files\tron</Filter>
+    </ClInclude>
+    <ClInclude Include="src\tron\tron_search.h">
+      <Filter>Header Files\tron</Filter>
+    </ClInclude>
+    <ClInclude Include="src\tron\tron_selftest.h">
+      <Filter>Header Files\tron</Filter>
     </ClInclude>
     <ClInclude Include="src\monitor\monitor_main.h">
       <Filter>Header Files\monitor</Filter>

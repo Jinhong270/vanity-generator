@@ -115,6 +115,10 @@
     <ClCompile Include="src\eth\eth_host.cpp" />
     <ClCompile Include="src\eth\eth_main.cpp" />
     <ClCompile Include="src\eth\eth_selftest.cpp" />
+    <ClCompile Include="src\tron\tron_cli.cpp" />
+    <ClCompile Include="src\tron\tron_host.cpp" />
+    <ClCompile Include="src\tron\tron_main.cpp" />
+    <ClCompile Include="src\tron\tron_selftest.cpp" />
     <ClCompile Include="src\monitor\monitor_main.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -149,6 +153,11 @@
     <ClInclude Include="src\eth\mnemonic_core.h" />
     <ClInclude Include="src\eth\secp256k1.h" />
     <ClInclude Include="src\eth\sha2.h" />
+    <ClInclude Include="src\tron\tron_cli.h" />
+    <ClInclude Include="src\tron\tron_host.h" />
+    <ClInclude Include="src\tron\tron_main.h" />
+    <ClInclude Include="src\tron\tron_search.h" />
+    <ClInclude Include="src\tron\tron_selftest.h" />
     <ClInclude Include="src\monitor\monitor_main.h" />
   </ItemGroup>
   <ItemGroup>
