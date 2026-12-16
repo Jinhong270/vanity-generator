@@ -3,6 +3,17 @@
 All notable changes to this project are listed here. The project follows [Semantic Versioning](https://semver.org/).
 `vanity-generator --version` prints the version of the binary.
 
+## 1.3.0 - 2026-12-13
+
+### Added
+
+- `tron` command: GPU search for TRON (TRX) addresses with a chosen prefix, middle and/or suffix, from private keys or from BIP39 recovery phrases (derivation path `m/44'/195'/0'/0/0`). It has the options of `eth`, with `--ignore-case` instead of `--case-sensitive`, and its own CPU and GPU known-answer tests. See [TRON.md](TRON.md).
+- `tools/verify_tron.py`: independent verifier for TRON results.
+
+### Changed
+
+- The incremental key search is now a template over the target type, so that `eth` and `tron` share it. The `eth` command behaves as before.
+
 ## 1.2.0 - 2026-12-08
 
 ### Security
