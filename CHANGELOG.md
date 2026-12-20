@@ -3,6 +3,27 @@
 All notable changes to this project are listed here. The project follows [Semantic Versioning](https://semver.org/).
 `vanity-generator --version` prints the version of the binary.
 
+## 1.4.0 - 2026-12-19
+
+### Added
+
+- `onion` command: GPU search for Tor v3 onion service addresses with a chosen prefix, middle and/or suffix. Every match is saved as a ready to use Tor `HiddenServiceDir` (`hs_ed25519_secret_key`, `hs_ed25519_public_key` and `hostname`) in `--output <dir>` (default `onion-keys`), and no secret is printed. It has the pattern options of `eth` and `tron` (`--prefix`, `--middle`, `--middle-at`, `--suffix`, `--count`, `--device`, `--threads`) and its own CPU and GPU known-answer tests. See [ONION.md](ONION.md).
+- The search walks along the Ed25519 curve in batches of 257 candidates that share one field inversion, needs only the `y` coordinate for prefix patterns, and computes the sign of `x` and the SHA3-256 checksum only for candidates that already match.
+- Every GPU hit is recomputed on the CPU with the separate Ed25519 implementation of the `gpg` command and a separate SHA3-256 and base32 path before the key is saved. Every lane is retired after its first match, and the signing nonce prefix of every saved key is drawn fresh.
+- `tools/verify_onion.py`: independent verifier for onion key folders (pure Python, never prints the secret key).
+- `create_private_directory` in `src/common/secure.cpp`: creates directories readable by the current user only (mode `0700` on Linux, an inheritable access list for the current user on Windows).
+- `.gitignore` covers `hs_ed25519_secret_key`, `hs_ed25519_public_key`, `onion-keys/` and `*.onion/`.
+
+### Changed
+
+- `src/gpg/ed25519.cpp` has a new function, `ed25519_scalar_point`, that returns the affine point of a base point multiplication. `onion` uses it for the start points of the lanes and for the verification of every hit. The OpenPGP code paths are unchanged.
+- The display options of the help text now list `onion`.
+- README: documents the `tron` and `onion` commands (`tron` was missing), lists the new files and shows the current version.
+
+### Unchanged
+
+- Key generation, the search kernels, the self-tests, the output format and every option of `gpg`, `eth`, `tron` and `monitor`.
+
 ## 1.3.0 - 2026-12-13
 
 ### Added

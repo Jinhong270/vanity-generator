@@ -22,6 +22,7 @@
 #include <sys/prctl.h>
 #include <sys/random.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #else
 #error "unsupported platform"
@@ -86,7 +87,7 @@ bool lock_region(void* pointer, size_t bytes)
     return VirtualLock(pointer, bytes) != 0;
 }
 
-bool make_user_only_descriptor(PSECURITY_DESCRIPTOR* descriptor)
+bool make_user_only_descriptor(PSECURITY_DESCRIPTOR* descriptor, bool inherit = false)
 {
     HANDLE token = nullptr;
     if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token) == 0) {
@@ -109,7 +110,7 @@ bool make_user_only_descriptor(PSECURITY_DESCRIPTOR* descriptor)
     if (ConvertSidToStringSidW(user->User.Sid, &sid_text) == 0) {
         return false;
     }
-    std::wstring sddl = L"D:P(A;;FA;;;";
+    std::wstring sddl = inherit ? L"D:P(A;OICI;FA;;;" : L"D:P(A;;FA;;;";
     sddl += sid_text;
     sddl += L")";
     LocalFree(sid_text);
@@ -323,6 +324,47 @@ bool append_private_file(const std::string& path_utf8, const char* content, size
     return true;
 }
 
+bool create_private_directory(const std::string& path_utf8, bool must_be_new, std::string& error)
+{
+    const int wide_size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path_utf8.c_str(), -1, nullptr, 0);
+    if (wide_size <= 0) {
+        error = "the output path is not valid UTF-8";
+        return false;
+    }
+    std::wstring wide(static_cast<size_t>(wide_size), L'\0');
+    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path_utf8.c_str(), -1, &wide[0], wide_size);
+
+    BOOL created = FALSE;
+    PSECURITY_DESCRIPTOR descriptor = nullptr;
+    if (make_user_only_descriptor(&descriptor, true)) {
+        SECURITY_ATTRIBUTES attributes = {};
+        attributes.nLength = sizeof(attributes);
+        attributes.lpSecurityDescriptor = descriptor;
+        attributes.bInheritHandle = FALSE;
+        created = CreateDirectoryW(wide.c_str(), &attributes);
+        LocalFree(descriptor);
+    } else {
+        created = CreateDirectoryW(wide.c_str(), nullptr);
+    }
+    if (created != 0) {
+        return true;
+    }
+    if (GetLastError() == ERROR_ALREADY_EXISTS) {
+        const DWORD attributes = GetFileAttributesW(wide.c_str());
+        if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+            error = "the path exists and is not a directory";
+            return false;
+        }
+        if (must_be_new) {
+            error = "the directory already exists";
+            return false;
+        }
+        return true;
+    }
+    error = "cannot create the directory (does its parent folder exist?)";
+    return false;
+}
+
 #else
 
 bool append_private_file(const std::string& path_utf8, const char* content, size_t size, std::string& error)
@@ -355,6 +397,27 @@ bool append_private_file(const std::string& path_utf8, const char* content, size
         return false;
     }
     return true;
+}
+
+bool create_private_directory(const std::string& path_utf8, bool must_be_new, std::string& error)
+{
+    if (mkdir(path_utf8.c_str(), 0700) == 0) {
+        return true;
+    }
+    if (errno == EEXIST) {
+        struct stat info;
+        if (stat(path_utf8.c_str(), &info) != 0 || !S_ISDIR(info.st_mode)) {
+            error = "the path exists and is not a directory";
+            return false;
+        }
+        if (must_be_new) {
+            error = "the directory already exists";
+            return false;
+        }
+        return true;
+    }
+    error = "cannot create the directory (does its parent folder exist?)";
+    return false;
 }
 
 #endif

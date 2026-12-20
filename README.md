@@ -1,21 +1,25 @@
 # vanity-generator
 
-GPU-accelerated vanity generator for **OpenPGP (GnuPG) keys** and **Ethereum addresses**, with a live dashboard that shows search speed, board power, GPU voltage and energy efficiency. Command line only. Written for NVIDIA GPUs, including the RTX 50 series (CUDA, `sm_120`).
+GPU-accelerated vanity generator for **OpenPGP (GnuPG) keys**, **Ethereum addresses**, **TRON addresses** and **Tor onion addresses**, with a live dashboard that shows search speed, board power, GPU voltage and energy efficiency. Command line only. Written for NVIDIA GPUs, including the RTX 50 series (CUDA, `sm_120`).
 
-Current version: **v1.2.0**. Print it with `vanity-generator --version`; the history is in [CHANGELOG.md](CHANGELOG.md).
+Current version: **v1.4.0**. Print it with `vanity-generator --version`; the history is in [CHANGELOG.md](CHANGELOG.md).
 
-The program has three sub-commands. Each one has its own help, so the options of one never get mixed up with the other:
+The program has five sub-commands. Each one has its own help, so the options of one never get mixed up with the other:
 
 | Command | What it does |
 | --- | --- |
 | `vanity-generator gpg` | Generates an Ed25519 OpenPGP key (GnuPG compatible) whose fingerprint starts and/or ends with the digits you choose |
 | `vanity-generator eth` | Generates an Ethereum address with the digits you choose at the start, in the middle and/or at the end, from a private key or from a BIP39 recovery phrase |
+| `vanity-generator tron` | Generates a TRON address with the characters you choose at the start, in the middle and/or at the end, from a private key or from a BIP39 recovery phrase. See [TRON.md](TRON.md) |
+| `vanity-generator onion` | Generates a Tor v3 onion service key whose address starts, contains and/or ends with the characters you choose, saved as a ready to use `HiddenServiceDir`. See [ONION.md](ONION.md) |
 | `vanity-generator monitor` | Shows a live hardware view of the GPU (board power, voltage, temperature, clocks, load, memory) without running a search |
 
 ```
 vanity-generator help            overview of the commands
 vanity-generator gpg --help      options of the GPG generator
 vanity-generator eth --help      options of the Ethereum generator
+vanity-generator tron --help     options of the TRON generator
+vanity-generator onion --help    options of the onion generator
 vanity-generator monitor --help  options of the hardware monitor
 vanity-generator --version       print the version
 ```
@@ -25,6 +29,8 @@ Quick start:
 ```
 vanity-generator eth --prefix 8888 --suffix 6666 --output vanity.secret --hide-secret
 vanity-generator eth --mode mnemonic --words 24 --ask-passphrase "*CAFE" --output vanity.secret --hide-secret
+vanity-generator tron --suffix 8888 --output vanity.secret --hide-secret
+vanity-generator onion --prefix hello --output onion-keys
 vanity-generator gpg --prefix 8888 --suffix 6666 --uid "Alice <alice@example.org>" --output alice.asc --hide-secret
 vanity-generator monitor
 ```
@@ -36,7 +42,7 @@ In an interactive terminal the generators draw a live panel under their output i
 Example of the overview (the numbers are made up, the layout is real):
 
 ```
- vanity-generator v1.2.0 · eth · private key                              00:04:12  ● RUNNING
+ vanity-generator v1.4.0 · eth · private key                              00:04:12  ● RUNNING
  NVIDIA GeForce RTX 5090 · sm_120 · 170 SM · 32 GB · PCIe Gen5 x16 · driver 581.42
  ───────────────────────────────────────────────────────────────────────────────────────────────
  SPEED       1.84 GH/s    ▅▆▇██▇▇██▇█▇▇▇█████▇██▇██▇██  avg 1.82 GH/s · peak 1.91 GH/s
@@ -66,7 +72,7 @@ The panel needs a terminal of at least 50 columns and 8 rows and adapts to the s
 
 ### What the numbers mean
 
-- **Speed** is the number of candidates checked per second (H/s). A candidate is one private key (`eth`, key mode), one recovery phrase (`eth`, mnemonic mode) or one fingerprint (`gpg`). The speed in the panel is the average of the last three seconds; the summary shows the average of the whole run.
+- **Speed** is the number of candidates checked per second (H/s). A candidate is one private key (`eth` and `tron`, key mode), one recovery phrase (`eth` and `tron`, mnemonic mode), one fingerprint (`gpg`) or one onion address (`onion`). The speed in the panel is the average of the last three seconds; the summary shows the average of the whole run.
 - **Power** is the power of the whole board as reported by the NVIDIA driver (NVML), so memory and fans are included. The bar shows it against the enforced power limit. CPU power is not included.
 - **Efficiency** is speed divided by board power, in candidates per joule (H/J). 1 MH/J is the same as 1 MH/s for every watt. The average is the total number of candidates divided by the energy used while the search was running (NVML energy counter, or the integral of the power samples when the GPU has no counter). Efficiency needs the power sensor and shows `n/a` without it.
 - **Voltage** is the GPU core voltage. NVML has no voltage call, so the program asks `nvidia-smi -q -d VOLTAGE` for it, which works where the driver reports a voltage (reports show it on several GeForce boards under Linux; on Windows it depends on the driver). Where the driver does not report one, the panel shows `n/a` and says why; it never shows an estimate. `--voltage off` disables the helper process.
@@ -76,7 +82,7 @@ Every sensor that the driver does not provide shows `n/a`; the generators work t
 
 ### Display options
 
-These options work for `gpg`, `eth` and `monitor`:
+These options work for `gpg`, `eth`, `tron`, `onion` and `monitor`:
 
 | Option | Description |
 | --- | --- |
@@ -114,13 +120,17 @@ Shows the hardware view of GPU number `n` (as listed by `nvidia-smi`, default 0)
 ## Project layout
 
 ```
-src/main.cpp          command dispatcher (gpg, eth, monitor, help, version)
+src/main.cpp          command dispatcher (gpg, eth, tron, onion, monitor, help, version)
 src/common/           shared code: secure memory and random numbers, hashing, pattern parser, console input, formatting,
                       dashboard (session, render, term, telemetry, ui_options), version.h
 src/gpg/              OpenPGP generator: Ed25519, key packets, CUDA kernel, command line
 src/eth/              Ethereum generator: secp256k1, Keccak-256, BIP39/BIP32, CUDA kernels, command line, self-tests
+src/tron/             TRON generator: Base58Check matching, command line, self-tests (shares the search engine of eth)
+src/onion/            Tor onion generator: field arithmetic modulo 2^255-19, batch search, key files, CUDA kernel, command line, self-tests
 src/monitor/          hardware monitor command
 tools/verify_eth.py   independent verifier for Ethereum results
+tools/verify_tron.py  independent verifier for TRON results
+tools/verify_onion.py independent verifier for onion key folders
 ```
 
 ## Requirements
@@ -143,7 +153,7 @@ msbuild vanity-generator.vcxproj /p:Configuration=Release /p:Platform=x64 /p:Cud
 
 GPU code is generated for `sm_86`, `sm_89` and `sm_120` (RTX 30, RTX 40, RTX 50). Edit `CodeGeneration` in the project file to add other architectures.
 
-Every start of the `eth` generator first runs built-in known-answer tests on the CPU and on the GPU, and the `gpg` generator runs a GPU self-test. Either generator refuses to continue if a test fails (see [SECURITY.md](SECURITY.md)).
+Every start of the `eth`, `tron` and `onion` generators first runs built-in known-answer tests on the CPU and on the GPU, and the `gpg` generator runs a GPU self-test. Either generator refuses to continue if a test fails (see [SECURITY.md](SECURITY.md)).
 
 ## Ethereum addresses: `vanity-generator eth`
 
@@ -340,16 +350,39 @@ GnuPG asks for a passphrase to protect the imported key. The key has certify and
 
 Every additional fixed digit multiplies the expected work by 16, so the expected number of fingerprints per match is `16^n` for `n` fixed digits. The dashboard shows the measured rate and the expected time per match. The search is not limited by the creation time window, because new random keys are generated continuously. Keep the window at least a few weeks wide: with a very short window the CPU cannot generate keys fast enough to keep the GPU busy.
 
+## TRON addresses: `vanity-generator tron`
+
+A TRON address is derived like an Ethereum address, prefixed with the byte `0x41` and written in Base58Check: always 34 characters, always starting with `T`. The command has the same two modes (`key` and `mnemonic`, derivation path `m/44'/195'/0'/0/0`), the same safety measures and almost the same options as `eth`, with `--ignore-case` instead of `--case-sensitive`.
+
+```
+vanity-generator tron --suffix 8888 --output vanity.secret --hide-secret
+vanity-generator tron --prefix TRX --suffix 66 --output vanity.secret --hide-secret
+```
+
+See [TRON.md](TRON.md) for the patterns, options, difficulty and verification (`tools/verify_tron.py`).
+
+## Tor onion addresses: `vanity-generator onion`
+
+A Tor v3 onion address is the base32 encoding of an Ed25519 public key, a checksum and the version byte: always 56 characters followed by `.onion`, and always ending in `ad`, `id`, `qd` or `yd`. The command walks along the Ed25519 curve on the GPU, checks every candidate against your pattern, and saves each match as a Tor `HiddenServiceDir` (`hs_ed25519_secret_key`, `hs_ed25519_public_key`, `hostname`) that you copy to your Tor service. No secret is printed to the console.
+
+```
+vanity-generator onion --prefix hello
+vanity-generator onion "tor*" --output keys --count 5
+vanity-generator onion --prefix my --suffix aad
+```
+
+Every additional fixed character makes the search 32 times longer. See [ONION.md](ONION.md) for the patterns, options, output files, how to use them with Tor, difficulty and verification (`tools/verify_onion.py`).
+
 ## Security
 
 See [SECURITY.md](SECURITY.md) for the full model. In short:
 
 - Every secret comes straight from the operating system CSPRNG (`BCryptGenRandom` on Windows, `getrandom` on Linux). There is no pseudo random generator, no small seed and no user supplied seed, which avoids the weak-seed flaw that made the Profanity vanity address generator exploitable.
-- Ethereum key mode starts every GPU search lane from its own fresh 256-bit random key, retires a lane as soon as it finds a match, and only ever shows the GPU public points. Mnemonic mode draws fresh entropy for every single candidate.
+- Ethereum key mode starts every GPU search lane from its own fresh 256-bit random key, retires a lane as soon as it finds a match, and only ever shows the GPU public points. Mnemonic mode draws fresh entropy for every single candidate. The `onion` search works the same way: every lane starts from its own random Ed25519 scalar, and every saved key gets a fresh signing nonce prefix.
 - The program makes no network requests and links no networking library. The dashboard reads GPU sensors through NVML and, for the voltage, runs `nvidia-smi` from the driver directory; neither ever sees key material, and the panel never draws it.
 - Secret material lives in locked, wipe-on-free memory, is overwritten after use (including copies in temporary strings, the stack and the GPU buffers) and is never written through the C runtime's buffered streams. Crash reporting and core dumps are switched off for the process (best effort). Secret-dependent table lookups are constant time.
-- Every GPU hit is verified on the CPU, and the `eth` generator runs known-answer self-tests (including public test vectors such as the `abandon ... about` recovery phrase) on the CPU and the GPU at start-up.
-- This project has not been independently audited. Generate important keys on a trusted, offline machine and verify them with `tools/verify_eth.py` or another independent tool.
+- Every GPU hit is verified on the CPU, and the `eth` generator runs known-answer self-tests (including public test vectors such as the `abandon ... about` recovery phrase) on the CPU and the GPU at start-up. The `tron` and `onion` generators do the same with their own vectors.
+- This project has not been independently audited. Generate important keys on a trusted, offline machine and verify them with `tools/verify_eth.py`, `tools/verify_tron.py`, `tools/verify_onion.py` or another independent tool.
 
 ## Troubleshooting
 
@@ -360,6 +393,7 @@ See [SECURITY.md](SECURITY.md) for the full model. In short:
 - The dashboard shows `no telemetry`: NVML (`nvml.dll`) was not found or does not know the GPU. Run `vanity-generator monitor` to see the reason. The generators work without it.
 - `VOLTAGE n/a`: your driver does not report a core voltage through `nvidia-smi -q -d VOLTAGE`. Run that command yourself; if it prints `N/A` too, there is nothing the program can read.
 - `warning: secret memory could not be locked in RAM`: the operating system refused to pin the secret buffers (on Linux the `memlock` limit is too low, on Windows the working-set quota could not be raised). The search still works and every secret is still wiped, but the system may page it out; see [SECURITY.md](SECURITY.md).
+- `onion`: `cannot create the directory`: the parent folder of `--output` does not exist or is not writable. The folder itself is created automatically.
 - The panel looks broken in an old console: use Windows Terminal, or add `--ascii`, or use `--ui plain`.
 
 ## License
