@@ -370,3 +370,16 @@ Ed25519Signature ed25519_sign(const Ed25519Seed& seed, const Ed25519Public& pub,
     secure_scrub_stack();
     return sig;
 }
+
+void ed25519_scalar_point(const uint8_t* scalar, uint8_t* x, uint8_t* y)
+{
+    Point p = scalar_mult_base(scalar);
+    Fe zi, tx, ty;
+    fe_invert(zi, p.z);
+    fe_mul(tx, p.x, zi);
+    fe_mul(ty, p.y, zi);
+    fe_pack(x, tx);
+    fe_pack(y, ty);
+    secure_wipe(&p, sizeof(p));
+    secure_scrub_stack();
+}

@@ -20,6 +20,8 @@
 #include "eth/eth_main.h"
 #include "gpg/gpg_main.h"
 #include "monitor/monitor_main.h"
+#include "onion/onion_cli.h"
+#include "onion/onion_main.h"
 #include "tron/tron_cli.h"
 #include "tron/tron_main.h"
 
@@ -73,6 +75,7 @@ void print_main_usage(std::ostream& out)
            "  gpg      OpenPGP (GnuPG) Ed25519 key with a vanity fingerprint\n"
            "  eth      Ethereum address with a vanity prefix, middle and/or suffix\n"
            "  tron     TRON (TRX) address with a vanity prefix, middle and/or suffix\n"
+           "  onion    Tor v3 onion address with a vanity prefix, middle and/or suffix\n"
            "  monitor  live GPU hardware view: board power, voltage, temperature, clocks\n"
            "  help     show the help of a command, for example: vanity-generator help eth\n"
            "  version  print the version\n"
@@ -110,6 +113,9 @@ int run(std::vector<std::string>& args)
         } else if (args.size() >= 3 && args[2] == "tron") {
             print_tron_usage(std::cout);
             print_ui_usage(std::cout);
+        } else if (args.size() >= 3 && args[2] == "onion") {
+            print_onion_usage(std::cout);
+            print_ui_usage(std::cout);
         } else if (args.size() >= 3 && args[2] == "monitor") {
             print_monitor_usage(std::cout);
         } else if (args.size() >= 3) {
@@ -129,7 +135,7 @@ int run(std::vector<std::string>& args)
         secure_clear(args[i]);
     }
     int result = 2;
-    if (command == "gpg" || command == "eth" || command == "tron" || command == "monitor") {
+    if (command == "gpg" || command == "eth" || command == "tron" || command == "onion" || command == "monitor") {
         std::string error;
         if (!extract_ui_options(sub, global_ui_options(), error)) {
             std::cerr << "error: " << error << "\n";
@@ -139,6 +145,8 @@ int run(std::vector<std::string>& args)
             result = eth_main(sub);
         } else if (command == "tron") {
             result = tron_main(sub);
+        } else if (command == "onion") {
+            result = onion_main(sub);
         } else {
             result = monitor_main(sub);
         }

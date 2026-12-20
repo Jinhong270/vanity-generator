@@ -14,6 +14,9 @@
     <Filter Include="CUDA Files\gpg">
       <UniqueIdentifier>{2551474E-4CDF-5186-9A28-41454EE54648}</UniqueIdentifier>
     </Filter>
+    <Filter Include="CUDA Files\onion">
+      <UniqueIdentifier>{4938B6F3-EA5A-5532-B8EF-453D645B7759}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Header Files">
       <UniqueIdentifier>{C4E07D03-FEAA-58CF-B4C5-C12EC2787705}</UniqueIdentifier>
       <Extensions>h;hh;hpp;hxx;h++;hm;inl;inc;ipp;xsd</Extensions>
@@ -29,6 +32,9 @@
     </Filter>
     <Filter Include="Header Files\monitor">
       <UniqueIdentifier>{340BB62E-DD94-5856-BB3C-4D503798A62B}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Header Files\onion">
+      <UniqueIdentifier>{B9143FE9-9BDF-5587-8987-DB917FE26337}</UniqueIdentifier>
     </Filter>
     <Filter Include="Header Files\tron">
       <UniqueIdentifier>{7C1E9B52-3F0A-5D4C-9E61-2B8A4F7D1C35}</UniqueIdentifier>
@@ -48,6 +54,9 @@
     </Filter>
     <Filter Include="Source Files\monitor">
       <UniqueIdentifier>{B44CF944-0D9D-54BC-9729-77D65B274B95}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\onion">
+      <UniqueIdentifier>{CE682382-AC15-5CCB-977D-C401001A30B5}</UniqueIdentifier>
     </Filter>
     <Filter Include="Source Files\tron">
       <UniqueIdentifier>{E4B7A2D9-6C18-5F3E-8A05-9D2C1E6B4A78}</UniqueIdentifier>
@@ -125,6 +134,18 @@
     </ClCompile>
     <ClCompile Include="src\tron\tron_selftest.cpp">
       <Filter>Source Files\tron</Filter>
+    </ClCompile>
+    <ClCompile Include="src\onion\onion_cli.cpp">
+      <Filter>Source Files\onion</Filter>
+    </ClCompile>
+    <ClCompile Include="src\onion\onion_host.cpp">
+      <Filter>Source Files\onion</Filter>
+    </ClCompile>
+    <ClCompile Include="src\onion\onion_main.cpp">
+      <Filter>Source Files\onion</Filter>
+    </ClCompile>
+    <ClCompile Include="src\onion\onion_selftest.cpp">
+      <Filter>Source Files\onion</Filter>
     </ClCompile>
     <ClCompile Include="src\monitor\monitor_main.cpp">
       <Filter>Source Files\monitor</Filter>
@@ -239,6 +260,27 @@
     <ClInclude Include="src\tron\tron_selftest.h">
       <Filter>Header Files\tron</Filter>
     </ClInclude>
+    <ClInclude Include="src\onion\fe25519.h">
+      <Filter>Header Files\onion</Filter>
+    </ClInclude>
+    <ClInclude Include="src\onion\gpu_onion.h">
+      <Filter>Header Files\onion</Filter>
+    </ClInclude>
+    <ClInclude Include="src\onion\onion_cli.h">
+      <Filter>Header Files\onion</Filter>
+    </ClInclude>
+    <ClInclude Include="src\onion\onion_host.h">
+      <Filter>Header Files\onion</Filter>
+    </ClInclude>
+    <ClInclude Include="src\onion\onion_main.h">
+      <Filter>Header Files\onion</Filter>
+    </ClInclude>
+    <ClInclude Include="src\onion\onion_search.h">
+      <Filter>Header Files\onion</Filter>
+    </ClInclude>
+    <ClInclude Include="src\onion\onion_selftest.h">
+      <Filter>Header Files\onion</Filter>
+    </ClInclude>
     <ClInclude Include="src\monitor\monitor_main.h">
       <Filter>Header Files\monitor</Filter>
     </ClInclude>
@@ -252,6 +294,9 @@
     </CudaCompile>
     <CudaCompile Include="src\eth\gpu_eth.cu">
       <Filter>CUDA Files\eth</Filter>
+    </CudaCompile>
+    <CudaCompile Include="src\onion\gpu_onion.cu">
+      <Filter>CUDA Files\onion</Filter>
     </CudaCompile>
   </ItemGroup>
 </Project>
