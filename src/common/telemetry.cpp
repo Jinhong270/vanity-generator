@@ -599,6 +599,10 @@ bool Telemetry::open(const std::string& pci_bus_id, int index, bool voltage_prob
 {
     close();
     info_ = TelemetryInfo();
+    if (index < 0 && pci_bus_id.empty()) {
+        info_.note = "OpenCL did not report a PCI bus ID";
+        return false;
+    }
     auto impl = std::make_unique<Impl>();
     NvmlApi& api = impl->api;
     if (!api.load()) {
@@ -619,12 +623,12 @@ bool Telemetry::open(const std::string& pci_bus_id, int index, bool voltage_prob
         rc = api.handle_by_pci(normalized.c_str(), &impl->device);
         by_bus = rc == 0 && impl->device != nullptr;
     }
-    if (!by_bus) {
+    if (!by_bus && index >= 0) {
         impl->device = nullptr;
-        rc = api.handle_by_index(static_cast<unsigned int>(index < 0 ? 0 : index), &impl->device);
+        rc = api.handle_by_index(static_cast<unsigned int>(index), &impl->device);
     }
     if (rc != 0 || impl->device == nullptr) {
-        info_.note = "GPU " + std::to_string(index) + " not found in NVML";
+        info_.note = "GPU " + (index < 0 ? pci_bus_id : std::to_string(index)) + " not found in NVML";
         api.shutdown();
         api.unload();
         return false;
@@ -677,7 +681,7 @@ bool Telemetry::open(const std::string& pci_bus_id, int index, bool voltage_prob
     info_.available = true;
 
     if (voltage_probe) {
-        const std::string target = by_bus ? normalized : std::to_string(index < 0 ? 0 : index);
+        const std::string target = by_bus ? normalized : std::to_string(index);
         impl->probe_started = impl->probe.start(target);
         if (impl->probe_started) {
             info_.voltage_source = "nvidia-smi";

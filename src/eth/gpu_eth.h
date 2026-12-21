@@ -5,10 +5,8 @@
 #include <vector>
 
 #include "eth_search.h"
-#include "../common/gpu_info.h"
 #include "../tron/tron_search.h"
 
-bool gpu_eth_init(int device, GpuInfo& info, std::string& error);
 void gpu_eth_shutdown(bool sweep_video_memory);
 
 bool gpu_eth_key_prepare(uint32_t thread_count, std::string& error);

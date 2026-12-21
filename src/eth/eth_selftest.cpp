@@ -6,7 +6,7 @@
 #include "../common/pattern.h"
 #include "../common/secure.h"
 #include "eth_host.h"
-#include "gpu_eth.h"
+#include "../common/gpu_backend.h"
 
 namespace {
 
@@ -269,7 +269,7 @@ bool eth_cpu_self_test(std::string& error)
            check_mnemonics(error) && check_key_search(error);
 }
 
-bool eth_gpu_key_self_test(std::string& error)
+bool eth_gpu_key_self_test(GpuBackend& gpu, std::string& error)
 {
     constexpr uint32_t kThreads = 256;
     for (const KeyVector& vector : kKeyVectors) {
@@ -286,14 +286,14 @@ bool eth_gpu_key_self_test(std::string& error)
             return fail(error, "invalid self-test start key");
         }
         for (int pass = 0; pass < 3; ++pass) {
-            if (!gpu_eth_key_load(0, kThreads, points.data(), error)) {
+            if (!gpu.load_keys(0, kThreads, points.data(), error)) {
                 return false;
             }
             const std::string text = pass == 2 ? flip_first_letter(vector.checksum) : std::string(vector.checksum);
             const uint32_t expected = pass == 2 ? 0u : vector.step;
             const EthTarget target = make_target(pass == 0 ? std::string(vector.address_hex) : text, pass != 0);
             std::vector<uint32_t> steps;
-            if (!gpu_eth_key_run(kThreads, 2, target, steps, error)) {
+            if (!gpu.run_keys(kThreads, 2, target, steps, error)) {
                 return false;
             }
             for (uint32_t t = 0; t < kThreads; ++t) {
@@ -306,7 +306,7 @@ bool eth_gpu_key_self_test(std::string& error)
     return true;
 }
 
-bool eth_gpu_mnemonic_self_test(std::string& error)
+bool eth_gpu_mnemonic_self_test(GpuBackend& gpu, std::string& error)
 {
     for (size_t index = 0; index < sizeof(kMnemonicVectors) / sizeof(kMnemonicVectors[0]); ++index) {
         const MnemonicVector& vector = kMnemonicVectors[index];
@@ -329,7 +329,7 @@ bool eth_gpu_mnemonic_self_test(std::string& error)
             }
             std::vector<uint32_t> hits;
             uint32_t total = 0;
-            const bool ran = gpu_eth_mnemonic_run(entropy.data(), 3, params, hits, total, error);
+            const bool ran = gpu.run_mnemonic(entropy.data(), 3, params, nullptr, hits, total, error);
             secure_wipe(&params, sizeof(params));
             if (!ran) {
                 return false;

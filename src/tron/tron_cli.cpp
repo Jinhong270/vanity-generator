@@ -167,7 +167,7 @@ bool parse_tron_options(std::vector<std::string>& args, TronOptions& options, st
         } else if (arg == "--ignore-case") {
             options.ignore_case = true;
         } else if (arg == "--no-gpu-sweep") {
-            options.no_gpu_sweep = true;
+            options.gpu.no_gpu_sweep = true;
         } else if (arg == "--count") {
             if (!take(text)) {
                 return false;
@@ -177,6 +177,10 @@ bool parse_tron_options(std::vector<std::string>& args, TronOptions& options, st
                 return false;
             }
             options.count = static_cast<uint32_t>(number);
+        } else if (arg == "--opencl") {
+            options.gpu.opencl = true;
+        } else if (arg == "--force") {
+            options.gpu.force = true;
         } else if (arg == "--device") {
             if (!take(text)) {
                 return false;
@@ -185,7 +189,7 @@ bool parse_tron_options(std::vector<std::string>& args, TronOptions& options, st
                 error = "invalid value for --device: " + text;
                 return false;
             }
-            options.device = static_cast<int>(number);
+            options.gpu.device = static_cast<int>(number);
         } else if (arg == "--threads") {
             if (!take(text)) {
                 return false;
@@ -205,6 +209,9 @@ bool parse_tron_options(std::vector<std::string>& args, TronOptions& options, st
     if (options.help) {
         return true;
     }
+    if (!options.gpu.validate(error)) {
+        return false;
+    }
     if (options.mode == TronMode::Key) {
         if (options.words_set) {
             error = "--words only applies to --mode mnemonic";
@@ -214,7 +221,7 @@ bool parse_tron_options(std::vector<std::string>& args, TronOptions& options, st
             error = "a passphrase only applies to --mode mnemonic";
             return false;
         }
-        if (options.no_gpu_sweep) {
+        if (options.gpu.no_gpu_sweep) {
             error = "--no-gpu-sweep only applies to --mode mnemonic";
             return false;
         }
@@ -269,11 +276,10 @@ void print_tron_usage(std::ostream& out)
            "  --ask-passphrase   type the passphrase without echo (mnemonic mode)\n"
            "  --ignore-case      accept upper and lower case for every letter of the pattern\n"
            "  --count <n>        number of matching addresses to find, default 1\n"
-           "  --device <n>       CUDA device index, default 0\n"
            "  --threads <n>      CPU threads for generating start keys (key mode), default all\n"
            "  --output <file>    append the results, including the secrets, to this file\n"
            "  --hide-secret      do not print secrets to the console (needs --output)\n"
-           "  --no-gpu-sweep     mnemonic mode: skip the final overwrite of the free video memory\n"
+           "  --no-gpu-sweep     CUDA mnemonic mode: skip the final overwrite of free video memory\n"
            "  --help             show this text\n"
            "\n"
            "Examples:\n"
@@ -281,4 +287,5 @@ void print_tron_usage(std::ostream& out)
            "  vanity-generator tron --prefix TRX --suffix 66 --output vanity.secret --hide-secret\n"
            "  vanity-generator tron --ignore-case --suffix babe\n"
            "  vanity-generator tron --mode mnemonic --words 12 \"*88\" --output vanity.secret\n";
+    print_gpu_usage(out);
 }

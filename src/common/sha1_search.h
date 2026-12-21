@@ -1,25 +1,17 @@
+#if !defined(__OPENCL_C_VERSION__)
 #pragma once
 
-#include <cstdint>
-
-#if defined(__CUDACC__)
-#define VG_HOST_DEVICE __host__ __device__ __forceinline__
-#else
-#define VG_HOST_DEVICE inline
+#include "vg_common.h"
 #endif
 
-#if defined(__CUDA_ARCH__)
-#define VG_UNROLL _Pragma("unroll")
-#else
-#define VG_UNROLL
-#endif
+enum {
+    kKeyWordCount = 9
+};
 
-constexpr int kKeyWordCount = 9;
-
-struct Sha1Target {
+typedef struct Sha1Target {
     uint32_t value[5];
     uint32_t mask[5];
-};
+} Sha1Target;
 
 VG_HOST_DEVICE uint32_t sha1_rotl(uint32_t x, int n)
 {
@@ -28,12 +20,12 @@ VG_HOST_DEVICE uint32_t sha1_rotl(uint32_t x, int n)
 
 VG_HOST_DEVICE void sha1_key_words(const uint8_t* pub, uint32_t* words)
 {
-    words[0] = 0x07400000u | (uint32_t(pub[0]) << 8) | uint32_t(pub[1]);
+    words[0] = 0x07400000u | ((uint32_t)(pub[0]) << 8) | (uint32_t)(pub[1]);
     for (int i = 0; i < 7; ++i) {
         const uint8_t* p = pub + 2 + 4 * i;
-        words[1 + i] = (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | uint32_t(p[3]);
+        words[1 + i] = ((uint32_t)(p[0]) << 24) | ((uint32_t)(p[1]) << 16) | ((uint32_t)(p[2]) << 8) | (uint32_t)(p[3]);
     }
-    words[8] = (uint32_t(pub[30]) << 24) | (uint32_t(pub[31]) << 16) | 0x00008000u;
+    words[8] = ((uint32_t)(pub[30]) << 24) | ((uint32_t)(pub[31]) << 16) | 0x00008000u;
 }
 
 VG_HOST_DEVICE void sha1_key_digest(const uint32_t* key_words, uint32_t timestamp, uint32_t* digest)
@@ -95,7 +87,7 @@ VG_HOST_DEVICE void sha1_key_digest(const uint32_t* key_words, uint32_t timestam
     digest[4] = e + 0xC3D2E1F0u;
 }
 
-VG_HOST_DEVICE bool sha1_target_hit(const uint32_t* digest, const Sha1Target& target)
+VG_HOST_DEVICE bool sha1_target_hit(const uint32_t* digest, VG_IN(Sha1Target) target)
 {
     const uint32_t diff = ((digest[0] ^ target.value[0]) & target.mask[0]) |
                           ((digest[1] ^ target.value[1]) & target.mask[1]) |

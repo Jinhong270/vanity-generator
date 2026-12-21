@@ -43,7 +43,6 @@ size_t g_steps_bytes = 0;
 size_t g_table_bytes = 0;
 size_t g_words_bytes = 0;
 size_t g_hits_bytes = 0;
-int g_device = 0;
 bool g_mnemonic_used = false;
 
 std::string describe(const char* what, cudaError_t status)
@@ -215,9 +214,14 @@ void release_buffer(void* pointer, size_t bytes)
 
 void scrub_device_memory()
 {
+    int device = 0;
+    if (cudaGetDevice(&device) != cudaSuccess) {
+        cudaGetLastError();
+        return;
+    }
     cudaDeviceReset();
     cudaGetLastError();
-    if (cudaSetDevice(g_device) != cudaSuccess) {
+    if (cudaSetDevice(device) != cudaSuccess) {
         cudaGetLastError();
         return;
     }
@@ -257,46 +261,6 @@ void scrub_device_memory()
     cudaGetLastError();
 }
 
-}
-
-bool gpu_eth_init(int device, GpuInfo& info, std::string& error)
-{
-    cudaSetDeviceFlags(cudaDeviceScheduleBlockingSync);
-    cudaGetLastError();
-
-    int device_count = 0;
-    cudaError_t status = cudaGetDeviceCount(&device_count);
-    if (status != cudaSuccess) {
-        error = describe("cannot query CUDA devices", status);
-        return false;
-    }
-    if (device_count == 0) {
-        error = "no CUDA capable device was found";
-        return false;
-    }
-    if (device < 0 || device >= device_count) {
-        error = "device index out of range, " + std::to_string(device_count) + " device(s) available";
-        return false;
-    }
-    status = cudaSetDevice(device);
-    if (status != cudaSuccess) {
-        error = describe("cannot select the CUDA device", status);
-        return false;
-    }
-    g_device = device;
-    cudaDeviceProp properties;
-    status = cudaGetDeviceProperties(&properties, device);
-    if (status != cudaSuccess) {
-        error = describe("cannot read the CUDA device properties", status);
-        return false;
-    }
-    info.name = properties.name;
-    info.major = properties.major;
-    info.minor = properties.minor;
-    int multiprocessors = 0;
-    cudaDeviceGetAttribute(&multiprocessors, cudaDevAttrMultiProcessorCount, device);
-    info.multiprocessors = multiprocessors;
-    return true;
 }
 
 void gpu_eth_shutdown(bool sweep_video_memory)

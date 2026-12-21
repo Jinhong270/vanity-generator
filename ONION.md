@@ -46,7 +46,9 @@ Things that follow from the address format:
 | `--middle-at <n>` | position of the first middle character, 0 to 55, default centered |
 | `--output <dir>` | folder that receives one `<address>.onion` directory per match, default `onion-keys` |
 | `--count <n>` | number of matches to find, default 1 |
-| `--device <n>` | CUDA device index, default 0 |
+| `--device <n>` | GPU index, default 0. See [GPU selection](README.md#gpu-selection) |
+| `--opencl` | Select OpenCL explicitly |
+| `--force` | Allow `--opencl` when CUDA is available or missing on NVIDIA |
 | `--threads <n>` | CPU threads for generating start keys, default all |
 
 The display options of the dashboard (`--ui`, `--refresh`, `--no-color`, `--ascii`, `--unicode`, `--voltage`, `--duration`, `--log`) work as for the other commands. Press `Ctrl+C` or `q` to stop.

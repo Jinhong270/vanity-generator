@@ -1,6 +1,8 @@
+#if !defined(__OPENCL_C_VERSION__)
 #pragma once
 
 #include "../common/vg_common.h"
+#endif
 
 VG_HOST_DEVICE uint64_t sha_rotr64(uint64_t x, int n)
 {
@@ -14,16 +16,16 @@ VG_HOST_DEVICE uint32_t sha_rotr32(uint32_t x, int n)
 
 VG_HOST_DEVICE uint64_t sha_load_be64(const uint8_t* p)
 {
-    return (static_cast<uint64_t>(p[0]) << 56) | (static_cast<uint64_t>(p[1]) << 48) | (static_cast<uint64_t>(p[2]) << 40) |
-           (static_cast<uint64_t>(p[3]) << 32) | (static_cast<uint64_t>(p[4]) << 24) | (static_cast<uint64_t>(p[5]) << 16) |
-           (static_cast<uint64_t>(p[6]) << 8) | static_cast<uint64_t>(p[7]);
+    return ((uint64_t)(p[0]) << 56) | ((uint64_t)(p[1]) << 48) | ((uint64_t)(p[2]) << 40) |
+           ((uint64_t)(p[3]) << 32) | ((uint64_t)(p[4]) << 24) | ((uint64_t)(p[5]) << 16) |
+           ((uint64_t)(p[6]) << 8) | (uint64_t)(p[7]);
 }
 
 VG_HOST_DEVICE void sha_store_be64(uint8_t* p, uint64_t v)
 {
     VG_UNROLL
     for (int i = 0; i < 8; ++i) {
-        p[i] = static_cast<uint8_t>(v >> (56 - 8 * i));
+        p[i] = (uint8_t)(v >> (56 - 8 * i));
     }
 }
 
@@ -142,10 +144,10 @@ VG_HOST_DEVICE void sha512_hash_bytes(const uint8_t* data, uint32_t len, uint8_t
     }
     tail[rem] = 0x80;
     const uint32_t blocks = (rem + 17u <= 128u) ? 1u : 2u;
-    const uint64_t bits = static_cast<uint64_t>(len) * 8u;
+    const uint64_t bits = (uint64_t)(len) * 8u;
     const uint32_t end = blocks * 128u;
     for (int i = 0; i < 8; ++i) {
-        tail[end - 1u - static_cast<uint32_t>(i)] = static_cast<uint8_t>(bits >> (8 * i));
+        tail[end - 1u - (uint32_t)(i)] = (uint8_t)(bits >> (8 * i));
     }
     for (uint32_t b = 0; b < blocks; ++b) {
         for (int i = 0; i < 16; ++i) {
@@ -203,7 +205,7 @@ VG_NOINLINE void hmac_sha512_oneblock(const uint8_t* key, uint32_t key_len, cons
     buf[data_len] = 0x80;
     const uint64_t bits = (128ull + data_len) * 8ull;
     for (int i = 0; i < 8; ++i) {
-        buf[127 - i] = static_cast<uint8_t>(bits >> (8 * i));
+        buf[127 - i] = (uint8_t)(bits >> (8 * i));
     }
     uint64_t blk[16];
     for (int i = 0; i < 16; ++i) {
@@ -302,14 +304,14 @@ VG_HOST_DEVICE void sha256_oneblock(const uint8_t* data, uint32_t len, uint8_t o
     }
     buf[len] = 0x80;
     const uint32_t bits = len * 8u;
-    buf[60] = static_cast<uint8_t>(bits >> 24);
-    buf[61] = static_cast<uint8_t>(bits >> 16);
-    buf[62] = static_cast<uint8_t>(bits >> 8);
-    buf[63] = static_cast<uint8_t>(bits);
+    buf[60] = (uint8_t)(bits >> 24);
+    buf[61] = (uint8_t)(bits >> 16);
+    buf[62] = (uint8_t)(bits >> 8);
+    buf[63] = (uint8_t)(bits);
     uint32_t w[64];
     for (int i = 0; i < 16; ++i) {
-        w[i] = (static_cast<uint32_t>(buf[4 * i]) << 24) | (static_cast<uint32_t>(buf[4 * i + 1]) << 16) |
-               (static_cast<uint32_t>(buf[4 * i + 2]) << 8) | static_cast<uint32_t>(buf[4 * i + 3]);
+        w[i] = ((uint32_t)(buf[4 * i]) << 24) | ((uint32_t)(buf[4 * i + 1]) << 16) |
+               ((uint32_t)(buf[4 * i + 2]) << 8) | (uint32_t)(buf[4 * i + 3]);
     }
     for (int i = 16; i < 64; ++i) {
         const uint32_t s0 = sha_rotr32(w[i - 15], 7) ^ sha_rotr32(w[i - 15], 18) ^ (w[i - 15] >> 3);
@@ -350,9 +352,9 @@ VG_HOST_DEVICE void sha256_oneblock(const uint8_t* data, uint32_t len, uint8_t o
     h[6] += g;
     h[7] += hh;
     for (int i = 0; i < 8; ++i) {
-        out[4 * i] = static_cast<uint8_t>(h[i] >> 24);
-        out[4 * i + 1] = static_cast<uint8_t>(h[i] >> 16);
-        out[4 * i + 2] = static_cast<uint8_t>(h[i] >> 8);
-        out[4 * i + 3] = static_cast<uint8_t>(h[i]);
+        out[4 * i] = (uint8_t)(h[i] >> 24);
+        out[4 * i + 1] = (uint8_t)(h[i] >> 16);
+        out[4 * i + 2] = (uint8_t)(h[i] >> 8);
+        out[4 * i + 3] = (uint8_t)(h[i]);
     }
 }

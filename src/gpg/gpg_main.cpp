@@ -17,7 +17,7 @@
 #include <vector>
 
 #include "../common/format.h"
-#include "../common/gpu_pci.h"
+#include "../common/gpu_backend.h"
 #include "../common/pattern.h"
 #include "../common/secure.h"
 #include "../common/session.h"
@@ -30,7 +30,8 @@
 
 namespace {
 
-constexpr uint64_t kLaunchWork = 1ull << 31;
+constexpr uint64_t kCudaLaunchWork = 1ull << 31;
+constexpr uint64_t kOpenClLaunchWork = 1ull << 24;
 constexpr size_t kQueueCapacity = 3;
 
 void handle_signal(int)
@@ -131,14 +132,14 @@ void worker_main(BatchQueue& queue, uint32_t keys_per_batch)
     }
 }
 
-bool run_gpu_self_test(uint32_t first_timestamp, uint64_t window, std::string& error)
+bool run_gpu_self_test(GpuBackend& gpu, uint32_t first_timestamp, uint64_t window, std::string& error)
 {
     Ed25519Seed seed;
     Ed25519Public pub;
     generate_key(seed, pub);
     secure_wipe(seed.data(), seed.size());
 
-    const uint64_t span = std::min<uint64_t>(window, 1ull << 28);
+    const uint64_t span = std::min<uint64_t>(window, gpu.info.opencl ? kOpenClLaunchWork : 1ull << 28);
     uint8_t random_bytes[8];
     secure_random(random_bytes, sizeof(random_bytes));
     uint64_t random_value = 0;
@@ -157,7 +158,7 @@ bool run_gpu_self_test(uint32_t first_timestamp, uint64_t window, std::string& e
 
     std::vector<GpuHit> hits;
     uint32_t total_hits = 0;
-    if (!gpu_run(words, 1, first_timestamp, span, exact.target, hits, total_hits, error)) {
+    if (!gpu.run_gpg(words, 1, first_timestamp, span, exact.target, hits, total_hits, error)) {
         return false;
     }
     for (const GpuHit& hit : hits) {
@@ -260,19 +261,19 @@ int gpg_main(const std::vector<std::string>& args)
     }
     const uint64_t window = static_cast<uint64_t>(options.to_time) - options.from_time + 1;
 
-    GpuInfo gpu_info;
-    if (!gpu_init(options.device, gpu_info, error)) {
+    auto backend = open_gpu(options.gpu, GpuTask::Gpg, error);
+    if (!backend) {
         std::cerr << "error: " << error << "\n";
         return 1;
     }
-    gpu_pci_bus_id(options.device, gpu_info.pci_bus_id);
+    GpuBackend& gpu = *backend;
+
     ed25519_warm_up();
 
     const double expected_attempts = std::ldexp(1.0, 4 * pattern.fixed_digits);
     const bool classic = !dashboard_available(global_ui_options());
     if (classic) {
-        std::printf("device       : %s (sm_%d%d, %d multiprocessors)\n", gpu_info.name.c_str(), gpu_info.major, gpu_info.minor,
-                    gpu_info.multiprocessors);
+        std::printf("device       : %s\n", gpu.info.description().c_str());
         std::printf("pattern      : %s\n", pattern.display.c_str());
         std::printf("fixed digits : %d (about %.3e fingerprints per match)\n", pattern.fixed_digits, expected_attempts);
         std::printf("time window  : %s .. %s (%llu creation times per key)\n", format_time(options.from_time).c_str(),
@@ -281,9 +282,8 @@ int gpg_main(const std::vector<std::string>& args)
         std::fflush(stdout);
     }
 
-    if (!run_gpu_self_test(options.from_time, window, error)) {
+    if (!run_gpu_self_test(gpu, options.from_time, window, error)) {
         std::cerr << "error: GPU self-test failed: " << error << "\n";
-        gpu_shutdown();
         return 1;
     }
     if (classic) {
@@ -299,16 +299,17 @@ int gpg_main(const std::vector<std::string>& args)
     config.expected_work = expected_attempts;
     config.fixed_digits = pattern.fixed_digits;
     config.wanted = options.count;
-    config.gpu = gpu_info;
-    config.device_index = options.device;
+    config.gpu = gpu.info;
+    config.device_index = options.gpu.device;
     config.ui = global_ui_options();
     config.notes.push_back("self-test passed (GPU found a known fingerprint)");
     config.notes.push_back("creation times " + format_time(options.from_time) + " .. " + format_time(options.to_time));
     config.notes.push_back("user id " + options.user_id);
     Session session(config);
 
-    const uint32_t keys_per_launch = static_cast<uint32_t>(std::clamp<uint64_t>(kLaunchWork / window, 1, kGpuMaxKeys));
-    const uint64_t chunk = std::min<uint64_t>(window, std::max<uint64_t>(1, kLaunchWork / keys_per_launch));
+    const uint64_t launch_work = gpu.info.opencl ? kOpenClLaunchWork : kCudaLaunchWork;
+    const uint32_t keys_per_launch = static_cast<uint32_t>(std::clamp<uint64_t>(launch_work / window, 1, kGpuMaxKeys));
+    const uint64_t chunk = std::min<uint64_t>(window, std::max<uint64_t>(1, launch_work / keys_per_launch));
 
     unsigned thread_count = options.threads;
     if (thread_count == 0) {
@@ -347,7 +348,7 @@ int gpg_main(const std::vector<std::string>& args)
             }
             const uint64_t span = std::min<uint64_t>(chunk, window - offset);
             uint32_t total_hits = 0;
-            if (!gpu_run(batch.words, keys_per_launch, options.from_time + static_cast<uint32_t>(offset), span, pattern.target, hits,
+            if (!gpu.run_gpg(batch.words, keys_per_launch, options.from_time + static_cast<uint32_t>(offset), span, pattern.target, hits,
                          total_hits, error)) {
                 session.warn("error: " + error);
                 failed = true;
@@ -380,7 +381,6 @@ int gpg_main(const std::vector<std::string>& args)
     for (std::thread& worker : workers) {
         worker.join();
     }
-    gpu_shutdown();
 
     session.finish(failed);
     secure_scrub_stack();

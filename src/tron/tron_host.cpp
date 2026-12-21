@@ -308,7 +308,7 @@ bool tron_mnemonic_derive(const uint8_t* entropy, const EthMnemonicParams& param
     hmac_sha512_init(buffer, length, ipad, opad);
     pbkdf2_sha512_2048(ipad, opad, params.salt, params.salt_blocks, seed);
     Sc scalar;
-    const bool derived = tron_derive_key(seed, secp256k1_base_table(), scalar);
+    const bool derived = tron_derive_key(seed, secp256k1_base_table(), &scalar);
     if (derived) {
         u256_to_be(scalar, key);
     }

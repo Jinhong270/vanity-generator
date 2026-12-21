@@ -1,8 +1,8 @@
 # vanity-generator
 
-GPU-accelerated vanity generator for **OpenPGP (GnuPG) keys**, **Ethereum addresses**, **TRON addresses** and **Tor onion addresses**, with a live dashboard that shows search speed, board power, GPU voltage and energy efficiency. Command line only. Written for NVIDIA GPUs, including the RTX 50 series (CUDA, `sm_120`).
+GPU-accelerated vanity generator for **OpenPGP (GnuPG) keys**, **Ethereum addresses**, **TRON addresses** and **Tor onion addresses**, with a live dashboard that shows search speed, board power, GPU voltage and energy efficiency. Command line only. Supports CUDA on NVIDIA GPUs and OpenCL on GPUs from AMD, Intel, NVIDIA and other vendors.
 
-Current version **v1.4.1**. Run `vanity-generator --version` to check your build. See [CHANGELOG.md](CHANGELOG.md) for the version history.
+Current version **v1.5.0**. Run `vanity-generator --version` to check your build. See [CHANGELOG.md](CHANGELOG.md) for the version history.
 
 The program has five sub-commands. Each one has its own help, so the options of one never get mixed up with the other:
 
@@ -38,6 +38,28 @@ vanity-generator gpg --prefix 8888 --suffix 6666 --uid "Alice <alice@example.org
 vanity-generator monitor
 ```
 
+## GPU selection
+
+The Windows x64 release includes both CUDA and OpenCL. Use the same executable for `gpg`, `eth`, `tron` and `onion`, including the aliases and both mnemonic modes. The device line shows which backend is running.
+
+| Hardware and driver | Default | `--opencl` | `--opencl --force` |
+| --- | --- | --- | --- |
+| NVIDIA with working CUDA | CUDA | Stops and explains how to override CUDA | OpenCL |
+| NVIDIA with missing or unusable CUDA | Stops with a driver installation hint | Same installation hint | OpenCL |
+| GPU without CUDA support | Announces the fallback and uses OpenCL | OpenCL | OpenCL |
+
+```
+vanity-generator eth 0xAbC --output vanity.secret --hide-secret
+vanity-generator eth 0xAbC --opencl --force --output vanity.secret --hide-secret
+vanity-generator --opencl --force onion --prefix abc --output onion-keys
+```
+
+- `--device <n>` starts at 0. Automatic mode keeps CUDA indices first and appends non-NVIDIA OpenCL GPUs. If CUDA reports no devices, indices follow OpenCL GPU enumeration. When this build lacks a compatible CUDA kernel, the program looks for the same GPU in OpenCL.
+- `--opencl` uses OpenCL GPU indices across platforms. On a mixed system with working CUDA, add `--force` even if the OpenCL index belongs to a different vendor. `--force` alone is an error.
+- OpenCL needs a GPU driver with an OpenCL C 1.2 compiler. The driver builds the selected kernel from source embedded in the executable. The first run may take longer. CPU-only OpenCL devices are excluded.
+- `--opencl --force` skips CUDA detection. An OpenCL GPU and all normal self-tests are still required. The program stops on a failed self-test.
+- `monitor` reads NVIDIA hardware sensors through NVML. OpenCL searches still show progress and speed without sensors. On NVIDIA, OpenCL telemetry is enabled only when the driver provides a matching PCI bus ID.
+
 ## Dashboard
 
 In an interactive terminal the generators draw a live panel under their output instead of a single progress line. The panel is redrawn in place, and every match is printed above it, so keys stay in the scrollback and never appear on the panel itself.
@@ -45,8 +67,8 @@ In an interactive terminal the generators draw a live panel under their output i
 Example of the overview (the numbers are made up, the layout is real):
 
 ```
- vanity-generator v1.4.1 · eth · private key                              00:04:12  ● RUNNING
- NVIDIA GeForce RTX 5090 · sm_120 · 170 SM · 32 GB · PCIe Gen5 x16 · driver 581.42
+ vanity-generator v1.5.0 · eth · private key                              00:04:12  ● RUNNING
+ NVIDIA GeForce RTX 5090 · CUDA sm_120 · 170 SM · 32 GB · PCIe Gen5 x16 · driver 581.42
  ───────────────────────────────────────────────────────────────────────────────────────────────
  SPEED       1.84 GH/s    ▅▆▇██▇▇██▇█▇▇▇█████▇██▇██▇██  avg 1.82 GH/s · peak 1.91 GH/s
  POWER       412 W        ████████████████████████░░░░░  72% of 575 W limit
@@ -130,7 +152,8 @@ src/gpg/              OpenPGP generator: Ed25519, key packets, CUDA kernel, comm
 src/eth/              Ethereum generator: secp256k1, Keccak-256, BIP39/BIP32, CUDA kernels, command line, self-tests
 src/tron/             TRON generator: Base58Check matching, command line, self-tests (shares the search engine of eth)
 src/onion/            Tor onion generator: field arithmetic modulo 2^255-19, batch search, key files, CUDA kernel, command line, self-tests
-src/monitor/          hardware monitor command
+src/opencl/           OpenCL GPU discovery, runtime loading, kernel compilation and dispatch
+src/monitor/          NVIDIA hardware monitor command
 tools/verify_eth.py   independent verifier for Ethereum results
 tools/verify_tron.py  independent verifier for TRON results
 tools/verify_onion.py independent verifier for onion key folders
@@ -138,27 +161,52 @@ tools/verify_onion.py independent verifier for onion key folders
 
 ## Requirements
 
-- Windows 10 or 11, x64
-- Visual Studio 2026 with the "Desktop development with C++" workload
-- NVIDIA CUDA Toolkit 13.x with the Visual Studio Integration component (RTX 50 series needs CUDA 12.8 or newer)
-- A current NVIDIA driver (it also provides `nvml.dll` for the dashboard telemetry and `nvidia-smi.exe` for the voltage; nothing else has to be installed)
+The prebuilt Windows 10/11 x64 executable needs the Microsoft Visual C++ x64 runtime and a current GPU driver. For CUDA, the release links the runtime statically and checks the NVIDIA driver and the selected device at startup. You can run it without the CUDA Toolkit. For OpenCL, install the GPU vendor's OpenCL driver.
 
 ## Build
 
-1. Install Visual Studio first, then the CUDA Toolkit, so the Visual Studio Integration is registered.
-2. Open `vanity-generator.slnx`, select `Release | x64` and build.
+Use Visual Studio 2026 with the **Desktop development with C++** workload. The project needs the [Khronos OpenCL headers](https://github.com/KhronosGroup/OpenCL-Headers) for both builds. The CUDA Toolkit also supplies these headers.
 
-The project reads the toolkit version from the `CUDA_PATH` environment variable. If MSBuild cannot find `CUDA <version>.props`, pass the version explicitly:
+### CUDA and OpenCL
 
+Install the NVIDIA CUDA Toolkit 13.x with Visual Studio Integration. Open `vanity-generator.slnx` and build `Release | x64`. MSBuild reads the toolkit version from `CUDA_PATH`. You can specify a version in a Visual Studio Developer PowerShell session.
+
+```powershell
+msbuild vanity-generator.vcxproj /p:Configuration=Release /p:Platform=x64 /p:EnableCuda=true /p:CudaVersion=13.4
 ```
-msbuild vanity-generator.vcxproj /p:Configuration=Release /p:Platform=x64 /p:CudaVersion=13.4
+
+The project targets `sm_86`, `sm_89` and `sm_120`. Edit `CodeGeneration` to add other CUDA architectures.
+
+### OpenCL only
+
+When the CUDA MSBuild files are missing the project builds without CUDA. To request this explicitly, set `EnableCuda=false` and point `OpenCLIncludeDir` at the folder containing `CL\cl.h` and `CL\cl_ext.h`.
+
+```powershell
+msbuild vanity-generator.vcxproj /p:Configuration=Release /p:Platform=x64 /p:EnableCuda=false /p:OpenCLIncludeDir=C:\SDK\OpenCL-Headers
 ```
 
-GPU code is generated for `sm_86`, `sm_89` and `sm_120` (RTX 30, RTX 40, RTX 50). Edit `CodeGeneration` in the project file to add other architectures.
+This build loads the system OpenCL runtime dynamically. On NVIDIA it asks for a CUDA-enabled build unless you specify `--opencl --force`.
 
-Every start of the `eth`, `tron` and `onion` generators first runs built-in known-answer tests on the CPU and on the GPU, and the `gpg` generator runs a GPU self-test. Either generator refuses to continue if a test fails (see [SECURITY.md](SECURITY.md)).
+### Tests
 
-After a Release build, run `.\tests\cli.ps1` in PowerShell to check command aliases and input errors. Add `-Gpu` to run short Ethereum and TRON searches and check the resulting addresses. The tests discard the generated keys.
+The generators run known-answer tests on the selected GPU before each search. Each hit is checked again on the CPU. See [SECURITY.md](SECURITY.md).
+
+Run `.\tests\cli.ps1` for command aliases and invalid inputs. In a Developer PowerShell session, run the backend selection tests without a GPU.
+
+```powershell
+cl /std:c++20 /EHsc /DVG_WITH_CUDA tests\backend.cpp src\common\gpu_backend.cpp src\common\gpu_options.cpp dxgi.lib /Fe:x64\backend-tests.exe /Fo:x64\
+.\x64\backend-tests.exe
+```
+
+Use Python 3 to verify all six modes with the Release executable. Pick the command for your setup. Tests use temporary output directories and check generated addresses with the Python verifiers. GnuPG checks OpenPGP fingerprints when installed.
+
+```powershell
+python tests/gpu.py --backend cuda
+python tests/gpu.py --backend opencl
+python tests/gpu.py --backend fallback
+```
+
+Use `cuda` for the NVIDIA default, `opencl` for forced OpenCL and `fallback` on a GPU without CUDA support. Use `--device <n>` or `--executable <path>` to change the defaults.
 
 ## Ethereum addresses: `vanity-generator eth`
 
@@ -218,11 +266,13 @@ Wallets and block explorers show an address with mixed upper and lower case lett
 | `--passphrase <text>` | BIP39 passphrase (mnemonic mode), visible in shell history and process listings |
 | `--ask-passphrase` | ask for the BIP39 passphrase without echo (mnemonic mode) |
 | `--count <n>` | number of matches to find, default 1 |
-| `--device <n>` | CUDA device index, default 0 |
+| `--device <n>` | GPU index, default 0. See [GPU selection](#gpu-selection) |
+| `--opencl` | Select OpenCL explicitly |
+| `--force` | Allow `--opencl` when CUDA is available or missing on NVIDIA |
 | `--threads <n>` | CPU threads for generating start keys (key mode), default all |
 | `--output <file>` | append the results, including the secrets, to this file (created readable by your user only) |
 | `--hide-secret` | do not print secrets to the console, needs `--output` |
-| `--no-gpu-sweep` | mnemonic mode: skip the final overwrite of the free video memory (see [SECURITY.md](SECURITY.md)) |
+| `--no-gpu-sweep` | Skip the final CUDA memory sweep in mnemonic mode. See [SECURITY.md](SECURITY.md) |
 
 The display options of the dashboard are listed above. Press `Ctrl+C` or `q` to stop.
 
@@ -317,7 +367,9 @@ A single run of `*` is stretched to fill the 40 digits. A pattern with several `
 | `--from <time>` | earliest creation time, default `2015-01-01` |
 | `--to <time>` | latest creation time, default now |
 | `--count <n>` | number of matches to find, default 1 |
-| `--device <n>` | CUDA device index, default 0 |
+| `--device <n>` | GPU index, default 0. See [GPU selection](#gpu-selection) |
+| `--opencl` | Select OpenCL explicitly |
+| `--force` | Allow `--opencl` when CUDA is available or missing on NVIDIA |
 | `--threads <n>` | CPU threads for key generation, default all |
 | `--output <file>` | append armored private keys to this file (created readable by your user only) |
 | `--hide-secret` | do not print private keys to the console, needs `--output` |
@@ -393,9 +445,10 @@ See [SECURITY.md](SECURITY.md) for the full model. In short:
 
 ## Troubleshooting
 
+- `no OpenCL GPU found` or `no OpenCL platform found` means the system loader could not find a GPU driver. Install the vendor driver and check the OpenCL device index.
 - `CUDA <version>.props was not found`: install the Visual Studio Integration component of the CUDA Toolkit, or pass `/p:CudaVersion=<installed version>`.
 - `nvcc fatal : Host compiler targets unsupported OS` or other host compiler errors: install the "MSVC v143 build tools" component and set `PlatformToolset` to `v143`.
-- `no kernel image is available for execution on the device`: add your GPU architecture to `CodeGeneration`.
+- If a CUDA kernel is unavailable for your card, install the vendor OpenCL driver for automatic fallback or add the architecture to `CodeGeneration` and rebuild.
 - `GPU self-test failed`: the GPU produced a wrong result for a known test. Do not use the program on this machine until the cause is found (overclocking, an unstable GPU or a broken driver are the usual suspects).
 - The dashboard shows `no telemetry`: NVML (`nvml.dll`) was not found or does not know the GPU. Run `vanity-generator monitor` to see the reason. The generators work without it.
 - `VOLTAGE n/a`: your driver does not report a core voltage through `nvidia-smi -q -d VOLTAGE`. Run that command yourself; if it prints `N/A` too, there is nothing the program can read.

@@ -313,8 +313,8 @@ const std::vector<uint32_t>& onion_step_table()
             const F25519 fx = field_from_bytes(x);
             const F25519 fy = field_from_bytes(y);
             F25519 t;
-            f25519_mul(t, fx, fy);
-            f25519_mul(t, t, d);
+            f25519_mul(&t, fx, fy);
+            f25519_mul(&t, t, d);
             f25519_store(&words[static_cast<size_t>(kOnionStepWords * i)], fx);
             f25519_store(&words[static_cast<size_t>(kOnionStepWords * i + 8)], fy);
             f25519_store(&words[static_cast<size_t>(kOnionStepWords * i + 16)], t);

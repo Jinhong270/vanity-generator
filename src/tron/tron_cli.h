@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "../common/gpu_options.h"
 #include "../common/secure.h"
 
 enum class TronMode { Key, Mnemonic };
@@ -22,12 +23,11 @@ struct TronOptions {
     bool passphrase_set = false;
     bool ask_passphrase = false;
     uint32_t count = 1;
-    int device = 0;
+    GpuOptions gpu;
     unsigned threads = 0;
     std::string output;
     bool hide_secret = false;
     bool ignore_case = false;
-    bool no_gpu_sweep = false;
     bool help = false;
 };
 

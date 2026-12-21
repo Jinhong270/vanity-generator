@@ -12,6 +12,7 @@
 #include <shellapi.h>
 #endif
 
+#include "common/gpu_options.h"
 #include "common/secure.h"
 #include "common/ui_options.h"
 #include "common/version.h"
@@ -81,8 +82,9 @@ void print_main_usage(std::ostream& out)
            "  version  print the version\n"
            "\n"
            "Options:\n"
-           "  --version, -V    print the version and exit\n"
-           "\n"
+           "  --version, -V    print the version and exit\n";
+    print_gpu_usage(out);
+    out << "\n"
            "Run \"vanity-generator <command> --help\" for the options of a command.\n";
 }
 
@@ -105,21 +107,25 @@ int run(std::vector<std::string>& args)
             return 0;
         }
     }
-    if (args.size() < 2) {
+    size_t command_index = 1;
+    while (command_index < args.size() && (args[command_index] == "--opencl" || args[command_index] == "--force")) {
+        ++command_index;
+    }
+    if (command_index >= args.size()) {
         print_main_usage(std::cerr);
         return 2;
     }
-    const std::string command = canonical_command(args[1]);
+    const std::string command = canonical_command(args[command_index]);
     if (command == "version") {
         print_version(std::cout);
         return 0;
     }
     if (command == "help" || command == "--help" || command == "-h") {
-        if (args.size() < 3) {
+        if (command_index + 1 >= args.size()) {
             print_main_usage(std::cout);
             return 0;
         }
-        const std::string topic = canonical_command(args[2]);
+        const std::string topic = canonical_command(args[command_index + 1]);
         if (topic == "gpg") {
             print_gpg_usage(std::cout);
             print_ui_usage(std::cout);
@@ -135,7 +141,7 @@ int run(std::vector<std::string>& args)
         } else if (topic == "monitor") {
             print_monitor_usage(std::cout);
         } else {
-            std::cerr << "error: unknown command: " << args[2] << "\n\n";
+            std::cerr << "error: unknown command: " << args[command_index + 1] << "\n\n";
             print_main_usage(std::cerr);
             return 2;
         }
@@ -144,7 +150,10 @@ int run(std::vector<std::string>& args)
     std::vector<std::string> sub;
     sub.reserve(args.size());
     sub.push_back(args[0] + " " + command);
-    for (size_t i = 2; i < args.size(); ++i) {
+    for (size_t i = 1; i < args.size(); ++i) {
+        if (i == command_index) {
+            continue;
+        }
         sub.push_back(std::move(args[i]));
         secure_clear(args[i]);
     }

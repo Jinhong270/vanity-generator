@@ -1,6 +1,8 @@
+#if !defined(__OPENCL_C_VERSION__)
 #pragma once
 
 #include "secp256k1.h"
+#endif
 
 VG_HOST_DEVICE uint64_t keccak_rotl(uint64_t x, int n)
 {
@@ -63,7 +65,7 @@ VG_HOST_DEVICE void keccak_f1600(uint64_t s[25])
     }
 }
 
-VG_HOST_DEVICE void keccak_address_words(const Fe& x, const Fe& y, uint32_t out[5])
+VG_HOST_DEVICE void keccak_address_words(VG_IN(Fe) x, VG_IN(Fe) y, uint32_t out[5])
 {
     uint64_t s[25];
     VG_UNROLL
@@ -72,17 +74,17 @@ VG_HOST_DEVICE void keccak_address_words(const Fe& x, const Fe& y, uint32_t out[
     }
     VG_UNROLL
     for (int j = 0; j < 4; ++j) {
-        s[j] = static_cast<uint64_t>(keccak_bswap32(x.v[7 - 2 * j])) | (static_cast<uint64_t>(keccak_bswap32(x.v[6 - 2 * j])) << 32);
-        s[4 + j] = static_cast<uint64_t>(keccak_bswap32(y.v[7 - 2 * j])) | (static_cast<uint64_t>(keccak_bswap32(y.v[6 - 2 * j])) << 32);
+        s[j] = (uint64_t)(keccak_bswap32(x.v[7 - 2 * j])) | ((uint64_t)(keccak_bswap32(x.v[6 - 2 * j])) << 32);
+        s[4 + j] = (uint64_t)(keccak_bswap32(y.v[7 - 2 * j])) | ((uint64_t)(keccak_bswap32(y.v[6 - 2 * j])) << 32);
     }
     s[8] = 0x0000000000000001ull;
     s[16] = 0x8000000000000000ull;
     keccak_f1600(s);
-    out[0] = keccak_bswap32(static_cast<uint32_t>(s[1] >> 32));
-    out[1] = keccak_bswap32(static_cast<uint32_t>(s[2]));
-    out[2] = keccak_bswap32(static_cast<uint32_t>(s[2] >> 32));
-    out[3] = keccak_bswap32(static_cast<uint32_t>(s[3]));
-    out[4] = keccak_bswap32(static_cast<uint32_t>(s[3] >> 32));
+    out[0] = keccak_bswap32((uint32_t)(s[1] >> 32));
+    out[1] = keccak_bswap32((uint32_t)(s[2]));
+    out[2] = keccak_bswap32((uint32_t)(s[2] >> 32));
+    out[3] = keccak_bswap32((uint32_t)(s[3]));
+    out[4] = keccak_bswap32((uint32_t)(s[3] >> 32));
 }
 
 VG_NOINLINE uint64_t eth_checksum_upper_bits(const uint32_t words[5])
@@ -98,7 +100,7 @@ VG_NOINLINE uint64_t eth_checksum_upper_bits(const uint32_t words[5])
         VG_UNROLL
         for (int k = 0; k < 8; ++k) {
             const uint32_t nibble = (words[w] >> (28 - 4 * k)) & 0xFu;
-            const uint64_t ch = nibble < 10u ? static_cast<uint64_t>(0x30u + nibble) : static_cast<uint64_t>(0x57u + nibble);
+            const uint64_t ch = nibble < 10u ? (uint64_t)(0x30u + nibble) : (uint64_t)(0x57u + nibble);
             lane |= ch << (8 * k);
         }
         s[w] = lane;
@@ -111,7 +113,7 @@ VG_NOINLINE uint64_t eth_checksum_upper_bits(const uint32_t words[5])
     for (int i = 0; i < 40; ++i) {
         const uint32_t nibble = (words[i >> 3] >> (28 - 4 * (i & 7))) & 0xFu;
         const int byte_index = i >> 1;
-        const uint32_t hash_byte = static_cast<uint32_t>(s[byte_index >> 3] >> (8 * (byte_index & 7))) & 0xFFu;
+        const uint32_t hash_byte = (uint32_t)(s[byte_index >> 3] >> (8 * (byte_index & 7))) & 0xFFu;
         const uint32_t hash_nibble = (i & 1) != 0 ? (hash_byte & 15u) : (hash_byte >> 4);
         if (nibble >= 10u && hash_nibble >= 8u) {
             bits |= 1ull << i;

@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+#include "../common/gpu_options.h"
+
 struct Options {
     std::string pattern;
     std::string prefix;
@@ -14,7 +16,7 @@ struct Options {
     uint32_t from_time = 1420070400u;
     uint32_t to_time = 0;
     uint32_t count = 1;
-    int device = 0;
+    GpuOptions gpu;
     unsigned threads = 0;
     std::string output;
     bool hide_secret = false;

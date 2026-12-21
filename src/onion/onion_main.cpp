@@ -12,11 +12,10 @@
 #include <thread>
 #include <vector>
 
-#include "../common/gpu_pci.h"
+#include "../common/gpu_backend.h"
 #include "../common/secure.h"
 #include "../common/session.h"
 #include "../common/ui_options.h"
-#include "gpu_onion.h"
 #include "onion_cli.h"
 #include "onion_host.h"
 #include "onion_selftest.h"
@@ -132,15 +131,15 @@ void seed_lane(uint8_t* scalar, uint32_t* point)
     } while (!onion_start_point(scalar, point));
 }
 
-int run_search(const OnionOptions& options, const OnionPattern& pattern, const GpuInfo& gpu_info, Session& session)
+int run_search(const OnionOptions& options, const OnionPattern& pattern, GpuBackend& gpu, Session& session)
 {
     std::string error;
-    const uint32_t thread_count = std::max<uint32_t>(1024u, static_cast<uint32_t>(gpu_info.multiprocessors) * 512u);
-    if (!gpu_onion_prepare(thread_count, error)) {
+    const uint32_t thread_count = gpu.info.key_lanes();
+    if (!gpu.prepare_keys(thread_count, error)) {
         std::cerr << "error: " << error << "\n";
         return 1;
     }
-    if (!onion_gpu_self_test(error)) {
+    if (!onion_gpu_self_test(gpu, error)) {
         std::cerr << "error: GPU self-test failed: " << error << "\n";
         return 1;
     }
@@ -156,7 +155,7 @@ int run_search(const OnionOptions& options, const OnionPattern& pattern, const G
     report_secret_memory(session);
     std::fprintf(stderr, "generating %u independent random start keys ...\n", thread_count);
     parallel_for(thread_count, cpu_threads, [&](size_t t) { seed_lane(&scalars[t * 32], &points[t * 16]); });
-    if (!gpu_onion_load(0, thread_count, points.data(), error)) {
+    if (!gpu.load_keys(0, thread_count, points.data(), error)) {
         std::cerr << "error: " << error << "\n";
         secure_wipe(scalars.data(), scalars.size());
         return 1;
@@ -164,7 +163,7 @@ int run_search(const OnionOptions& options, const OnionPattern& pattern, const G
 
     session.start();
     uint64_t global_steps = 0;
-    uint32_t batches = 4;
+    uint32_t batches = gpu.info.opencl ? 1u : 4u;
     uint32_t found = 0;
     bool failed = false;
     std::vector<uint32_t> steps_result;
@@ -176,7 +175,7 @@ int run_search(const OnionOptions& options, const OnionPattern& pattern, const G
         }
         const uint32_t steps = batches * static_cast<uint32_t>(kOnionBatch);
         const auto launch_start = std::chrono::steady_clock::now();
-        if (!gpu_onion_run(thread_count, batches, pattern.target, steps_result, error)) {
+        if (!gpu.run_keys(thread_count, batches, pattern.target, steps_result, error)) {
             session.warn("error: " + error);
             failed = true;
             break;
@@ -229,7 +228,7 @@ int run_search(const OnionOptions& options, const OnionPattern& pattern, const G
                 while (n + run < hit_threads.size() && hit_threads[n + run] == hit_threads[n] + run) {
                     ++run;
                 }
-                if (!gpu_onion_load(hit_threads[n], static_cast<uint32_t>(run), &points[static_cast<size_t>(hit_threads[n]) * 16], error)) {
+                if (!gpu.load_keys(hit_threads[n], static_cast<uint32_t>(run), &points[static_cast<size_t>(hit_threads[n]) * 16], error)) {
                     session.warn("error: " + error);
                     failed = true;
                 }
@@ -277,21 +276,20 @@ int onion_main(std::vector<std::string>& args)
         std::cerr << "error: CPU self-test failed: " << error << "\n";
         return 1;
     }
+    auto backend = open_gpu(options.gpu, GpuTask::Onion, error);
+    if (!backend) {
+        std::cerr << "error: " << error << "\n";
+        return 1;
+    }
+    GpuBackend& gpu = *backend;
+
     if (!onion_prepare_output(options.output, error)) {
         std::cerr << "error: " << error << " (" << options.output << ")\n";
         return 1;
     }
 
-    GpuInfo gpu_info;
-    if (!gpu_onion_init(options.device, gpu_info, error)) {
-        std::cerr << "error: " << error << "\n";
-        return 1;
-    }
-    gpu_pci_bus_id(options.device, gpu_info.pci_bus_id);
-
     if (classic_output()) {
-        std::printf("device       : %s (sm_%d%d, %d multiprocessors)\n", gpu_info.name.c_str(), gpu_info.major, gpu_info.minor,
-                    gpu_info.multiprocessors);
+        std::printf("device       : %s\n", gpu.info.description().c_str());
         std::printf("mode         : Tor v3 onion service key\n");
         std::printf("pattern      : %s.onion\n", pattern.text.c_str());
         std::printf("fixed chars  : %d (about %.3e addresses per match)\n", pattern.fixed_characters, pattern.expected_work);
@@ -307,8 +305,8 @@ int onion_main(std::vector<std::string>& args)
     config.expected_work = pattern.expected_work;
     config.fixed_digits = pattern.fixed_characters;
     config.wanted = options.count;
-    config.gpu = gpu_info;
-    config.device_index = options.device;
+    config.gpu = gpu.info;
+    config.device_index = options.gpu.device;
     config.ui = global_ui_options();
     config.notes.push_back("keys are saved as Tor HiddenServiceDir folders in " + options.output);
     Session session(config);
@@ -316,7 +314,5 @@ int onion_main(std::vector<std::string>& args)
     std::signal(SIGINT, handle_signal);
     std::signal(SIGTERM, handle_signal);
 
-    const int result = run_search(options, pattern, gpu_info, session);
-    gpu_onion_shutdown();
-    return result;
+    return run_search(options, pattern, gpu, session);
 }

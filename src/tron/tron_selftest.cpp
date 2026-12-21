@@ -4,7 +4,7 @@
 #include <vector>
 
 #include "../common/secure.h"
-#include "../eth/gpu_eth.h"
+#include "../common/gpu_backend.h"
 #include "tron_host.h"
 
 namespace {
@@ -193,7 +193,7 @@ bool tron_cpu_self_test(std::string& error)
     return check_addresses(error) && check_mnemonics(error) && check_key_search(error);
 }
 
-bool tron_gpu_key_self_test(std::string& error)
+bool tron_gpu_key_self_test(GpuBackend& gpu, std::string& error)
 {
     constexpr uint32_t kThreads = 256;
     for (const KeyVector& vector : kKeyVectors) {
@@ -212,11 +212,11 @@ bool tron_gpu_key_self_test(std::string& error)
         for (const Case& test : make_cases(vector.text)) {
             TronPattern pattern;
             if (!parse_tron_pattern(test.pattern, test.ignore_case, pattern, error) ||
-                !gpu_eth_key_load(0, kThreads, points.data(), error)) {
+                !gpu.load_keys(0, kThreads, points.data(), error)) {
                 return false;
             }
             std::vector<uint32_t> steps;
-            if (!gpu_tron_key_run(kThreads, 2, pattern.target, steps, error)) {
+            if (!gpu.run_keys(kThreads, 2, pattern.target, steps, error)) {
                 return false;
             }
             const uint32_t expected = test.expected ? vector.step : 0u;
@@ -230,7 +230,7 @@ bool tron_gpu_key_self_test(std::string& error)
     return true;
 }
 
-bool tron_gpu_mnemonic_self_test(std::string& error)
+bool tron_gpu_mnemonic_self_test(GpuBackend& gpu, std::string& error)
 {
     constexpr size_t kVectors = sizeof(kMnemonicVectors) / sizeof(kMnemonicVectors[0]);
     for (size_t index = 0; index < kVectors; ++index) {
@@ -255,7 +255,7 @@ bool tron_gpu_mnemonic_self_test(std::string& error)
             }
             std::vector<uint32_t> hits;
             uint32_t total = 0;
-            const bool ran = gpu_tron_mnemonic_run(entropy.data(), 3, params, pattern.target, hits, total, error);
+            const bool ran = gpu.run_mnemonic(entropy.data(), 3, params, &pattern.target, hits, total, error);
             secure_wipe(&params, sizeof(params));
             if (!ran) {
                 return false;
