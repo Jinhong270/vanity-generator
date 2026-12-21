@@ -2,7 +2,7 @@
 
 #include <ostream>
 
-#include "tron_search.h"
+#include "tron_host.h"
 
 namespace {
 
@@ -22,15 +22,6 @@ bool parse_number(const std::string& s, uint64_t& out)
     return true;
 }
 
-bool check_part(const std::string& s, const char* name, std::string& error)
-{
-    if (s.find_first_of("* ") != std::string::npos) {
-        error = std::string("--") + name + " may only contain Base58 characters";
-        return false;
-    }
-    return true;
-}
-
 bool compose_pattern(TronOptions& options, std::string& error)
 {
     const bool parts = !options.prefix.empty() || !options.suffix.empty() || !options.middle.empty();
@@ -40,24 +31,26 @@ bool compose_pattern(TronOptions& options, std::string& error)
             return false;
         }
         if (options.pattern.empty()) {
-            error = "a pattern is required";
+            error = "a TRON pattern is required. Try --prefix TAbc, --suffix 8888 or \"TX*66\"";
             return false;
         }
         return true;
     }
     if (!options.pattern.empty()) {
-        error = "use either --pattern or --prefix/--middle/--suffix, not both";
+        error = "choose one TRON pattern such as \"TX*66\" or separate parts such as --prefix TX --suffix 66";
         return false;
     }
-    if (!check_part(options.prefix, "prefix", error) || !check_part(options.middle, "middle", error) ||
-        !check_part(options.suffix, "suffix", error)) {
+    if (!validate_tron_part(options.prefix, "--prefix", options.ignore_case, error) ||
+        !validate_tron_part(options.middle, "--middle", options.ignore_case, error) ||
+        !validate_tron_part(options.suffix, "--suffix", options.ignore_case, error)) {
         return false;
     }
     const long p = static_cast<long>(options.prefix.size());
     const long m = static_cast<long>(options.middle.size());
     const long s = static_cast<long>(options.suffix.size());
     if (p + m + s > kTronLength) {
-        error = "prefix, middle and suffix together are longer than the 34 characters of an address";
+        error = "TRON prefix, middle and suffix total " + std::to_string(p + m + s) +
+                " characters. The limit is 34 including the leading T";
         return false;
     }
     long at = p;
@@ -67,8 +60,8 @@ bool compose_pattern(TronOptions& options, std::string& error)
         if (options.middle_at >= 0) {
             at = options.middle_at;
             if (at < low || at > high) {
-                error = "--middle-at must be between " + std::to_string(low) + " and " + std::to_string(high) +
-                        " for this prefix, middle and suffix";
+                error = "--middle-at " + std::to_string(at) + " would overlap another part or exceed the address. Use " +
+                        std::to_string(low) + " to " + std::to_string(high) + " (position 0 is the leading T)";
                 return false;
             }
         } else {
@@ -96,7 +89,7 @@ bool parse_tron_options(std::vector<std::string>& args, TronOptions& options, st
     for (size_t i = 1; i < args.size(); ++i) {
         const std::string& arg = args[i];
         auto take = [&](std::string& target) -> bool {
-            if (i + 1 >= args.size()) {
+            if (i + 1 >= args.size() || args[i + 1].empty() || args[i + 1].starts_with("--")) {
                 error = "missing value for " + arg;
                 return false;
             }
@@ -128,7 +121,7 @@ bool parse_tron_options(std::vector<std::string>& args, TronOptions& options, st
                 return false;
             }
             if (!parse_number(text, number) || number >= static_cast<uint64_t>(kTronLength)) {
-                error = "invalid value for --middle-at: " + text + " (expected 0 to 33)";
+                error = "invalid value for --middle-at: " + text + " (expected 0 to 33, position 0 is the leading T)";
                 return false;
             }
             options.middle_at = static_cast<int>(number);
@@ -255,7 +248,8 @@ void print_tron_usage(std::ostream& out)
            "characters; otherwise the pattern must be exactly 34 characters and each '*' then\n"
            "stands for one character. The case of letters matters unless --ignore-case is given.\n"
            "Base58 has no 0, O, I or l, and the character after the leading T is always one of\n"
-           "9ABCDEFGHJKLMNPQRSTUVWXYZ.\n"
+           "9ABCDEFGHJKLMNPQRSTUVWXYZ. Longer prefixes beginning with T9 or TZ have extra limits.\n"
+           "Choose at least one character after T. Use '*' only in a pattern, never in a part.\n"
            "  TAbc*            address starts with TAbc\n"
            "  *8888            address ends with 8888\n"
            "  TX*6666          fixed start and fixed end\n"

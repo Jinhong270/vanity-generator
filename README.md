@@ -2,16 +2,16 @@
 
 GPU-accelerated vanity generator for **OpenPGP (GnuPG) keys**, **Ethereum addresses**, **TRON addresses** and **Tor onion addresses**, with a live dashboard that shows search speed, board power, GPU voltage and energy efficiency. Command line only. Written for NVIDIA GPUs, including the RTX 50 series (CUDA, `sm_120`).
 
-Current version: **v1.4.0**. Print it with `vanity-generator --version`; the history is in [CHANGELOG.md](CHANGELOG.md).
+Current version **v1.4.1**. Run `vanity-generator --version` to check your build. See [CHANGELOG.md](CHANGELOG.md) for the version history.
 
 The program has five sub-commands. Each one has its own help, so the options of one never get mixed up with the other:
 
 | Command | What it does |
 | --- | --- |
 | `vanity-generator gpg` | Generates an Ed25519 OpenPGP key (GnuPG compatible) whose fingerprint starts and/or ends with the digits you choose |
-| `vanity-generator eth` | Generates an Ethereum address with the digits you choose at the start, in the middle and/or at the end, from a private key or from a BIP39 recovery phrase |
+| `vanity-generator eth` or `ethereum` | Generates an Ethereum address with the digits you choose at the start, in the middle and/or at the end, from a private key or from a BIP39 recovery phrase. See [ETHEREUM.md](ETHEREUM.md) |
 | `vanity-generator tron` | Generates a TRON address with the characters you choose at the start, in the middle and/or at the end, from a private key or from a BIP39 recovery phrase. See [TRON.md](TRON.md) |
-| `vanity-generator onion` | Generates a Tor v3 onion service key whose address starts, contains and/or ends with the characters you choose, saved as a ready to use `HiddenServiceDir`. See [ONION.md](ONION.md) |
+| `vanity-generator onion` or `tor` | Generates a Tor v3 onion service key whose address starts, contains and/or ends with the characters you choose, saved as a ready to use `HiddenServiceDir`. See [ONION.md](ONION.md) |
 | `vanity-generator monitor` | Shows a live hardware view of the GPU (board power, voltage, temperature, clocks, load, memory) without running a search |
 
 ```
@@ -24,13 +24,16 @@ vanity-generator monitor --help  options of the hardware monitor
 vanity-generator --version       print the version
 ```
 
-Quick start:
+Aliases also work with help. Try `vanity-generator help ethereum` or `vanity-generator tor --help`.
+
+## Quick start
 
 ```
-vanity-generator eth --prefix 8888 --suffix 6666 --output vanity.secret --hide-secret
+vanity-generator ethereum 0xAbC --output vanity.secret --hide-secret
+vanity-generator eth --prefix 0x88 --suffix 66 --output vanity.secret --hide-secret
 vanity-generator eth --mode mnemonic --words 24 --ask-passphrase "*CAFE" --output vanity.secret --hide-secret
 vanity-generator tron --suffix 8888 --output vanity.secret --hide-secret
-vanity-generator onion --prefix hello --output onion-keys
+vanity-generator tor --prefix hello --output onion-keys
 vanity-generator gpg --prefix 8888 --suffix 6666 --uid "Alice <alice@example.org>" --output alice.asc --hide-secret
 vanity-generator monitor
 ```
@@ -42,7 +45,7 @@ In an interactive terminal the generators draw a live panel under their output i
 Example of the overview (the numbers are made up, the layout is real):
 
 ```
- vanity-generator v1.4.0 · eth · private key                              00:04:12  ● RUNNING
+ vanity-generator v1.4.1 · eth · private key                              00:04:12  ● RUNNING
  NVIDIA GeForce RTX 5090 · sm_120 · 170 SM · 32 GB · PCIe Gen5 x16 · driver 581.42
  ───────────────────────────────────────────────────────────────────────────────────────────────
  SPEED       1.84 GH/s    ▅▆▇██▇▇██▇█▇▇▇█████▇██▇██▇██  avg 1.82 GH/s · peak 1.91 GH/s
@@ -155,9 +158,11 @@ GPU code is generated for `sm_86`, `sm_89` and `sm_120` (RTX 30, RTX 40, RTX 50)
 
 Every start of the `eth`, `tron` and `onion` generators first runs built-in known-answer tests on the CPU and on the GPU, and the `gpg` generator runs a GPU self-test. Either generator refuses to continue if a test fails (see [SECURITY.md](SECURITY.md)).
 
+After a Release build, run `.\tests\cli.ps1` in PowerShell to check command aliases and input errors. Add `-Gpu` to run short Ethereum and TRON searches and check the resulting addresses. The tests discard the generated keys.
+
 ## Ethereum addresses: `vanity-generator eth`
 
-An Ethereum address is the last 20 bytes of the Keccak-256 hash of the public key, written as 40 hexadecimal digits after `0x`. The leading `0x` is part of every address and cannot be changed; everything after it can be chosen.
+An Ethereum address is the last 20 bytes of the Keccak-256 hash of the public key, written as 40 hexadecimal digits after `0x`. The commands `eth` and `ethereum` accept the same options. See [ETHEREUM.md](ETHEREUM.md) for examples and verification.
 
 ### Modes
 
@@ -176,11 +181,13 @@ Mnemonic options:
 
 ### Patterns
 
-A pattern consists of hexadecimal digits and `*`. A single run of `*` is stretched to fill the 40 digits; a pattern with several `*` groups must be exactly 40 characters long and each `*` then stands for one digit. A leading `0x` is accepted and ignored. Put patterns that contain `*` in quotes.
+A short string of hexadecimal digits matches the beginning of the address. You can include `0x` or `0X` at the start of a positional pattern, `--pattern` or `--prefix`. The marker takes up none of the 40 digits. Give at least one digit after it and omit the marker from `--middle` and `--suffix`.
+
+Quote patterns containing `*`. A single run of `*` fills the remaining positions. With several groups of `*`, supply exactly 40 characters after the optional marker. Each `*` then stands for one digit.
 
 | You want | Command |
 | --- | --- |
-| starts with `0x8888` | `eth "8888*"` or `eth --prefix 8888` |
+| starts with `0x8888` | `ethereum 0x8888`, `eth "8888*"`, `eth --prefix 0x8888` or `eth --prefix 8888` |
 | ends with `6666` | `eth "*6666"` or `eth --suffix 6666` |
 | both | `eth "8888*6666"` or `eth --prefix 8888 --suffix 6666` |
 | digits in the middle, centered | `eth --middle DEAD` (`0x******************DEAD******************`) |

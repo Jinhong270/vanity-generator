@@ -183,6 +183,7 @@ bool parse_onion_options(std::vector<std::string>& args, OnionOptions& options, 
 void print_onion_usage(std::ostream& out)
 {
     out << "Usage: vanity-generator onion [pattern] [options]\n"
+           "Alias: vanity-generator tor [pattern] [options]\n"
            "\n"
            "Searches for a Tor v3 onion service key whose address matches a pattern. An address is\n"
            "56 base32 characters (a-z and 2-7) followed by .onion and is derived from an Ed25519\n"

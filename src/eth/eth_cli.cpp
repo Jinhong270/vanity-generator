@@ -21,19 +21,26 @@ bool parse_number(const std::string& s, uint64_t& out)
     return true;
 }
 
-std::string strip_hex_prefix(const std::string& s)
+bool strip_hex_prefix(std::string& text, const char* name, std::string& error)
 {
-    if (s.size() >= 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
-        return s.substr(2);
+    if (text.starts_with("0x") || text.starts_with("0X")) {
+        text.erase(0, 2);
+        if (text.empty()) {
+            error = std::string(name) + " needs hexadecimal digits after 0x, for example 0xAbC";
+            return false;
+        }
     }
-    return s;
+    return true;
 }
 
 bool check_hex(const std::string& s, const char* name, std::string& error)
 {
     for (char c : s) {
         if (!std::isxdigit(static_cast<unsigned char>(c))) {
-            error = std::string("--") + name + " may only contain hexadecimal digits";
+            error = std::string("--") + name + " accepts only hexadecimal digits (0-9, a-f, A-F)";
+            if (s.starts_with("0x") || s.starts_with("0X")) {
+                error += ". Use 0x only once at the start of a pattern or --prefix";
+            }
             return false;
         }
     }
@@ -42,8 +49,9 @@ bool check_hex(const std::string& s, const char* name, std::string& error)
 
 bool compose_pattern(EthOptions& options, std::string& error)
 {
-    options.pattern = strip_hex_prefix(options.pattern);
-    options.prefix = strip_hex_prefix(options.prefix);
+    if (!strip_hex_prefix(options.pattern, "the pattern", error) || !strip_hex_prefix(options.prefix, "--prefix", error)) {
+        return false;
+    }
     const bool parts = !options.prefix.empty() || !options.suffix.empty() || !options.middle.empty();
     if (!parts) {
         if (options.middle_at >= 0) {
@@ -51,8 +59,11 @@ bool compose_pattern(EthOptions& options, std::string& error)
             return false;
         }
         if (options.pattern.empty()) {
-            error = "a pattern is required";
+            error = "an Ethereum pattern is required, for example 0xAbC or --suffix 8888";
             return false;
+        }
+        if (options.pattern.find('*') == std::string::npos) {
+            options.pattern += '*';
         }
         return true;
     }
@@ -254,6 +265,7 @@ bool parse_eth_options(std::vector<std::string>& args, EthOptions& options, std:
 void print_eth_usage(std::ostream& out)
 {
     out << "Usage: vanity-generator eth [pattern] [options]\n"
+           "Alias: vanity-generator ethereum [pattern] [options]\n"
            "\n"
            "Searches for an Ethereum address whose 40 hexadecimal digits match a pattern. The\n"
            "leading 0x is fixed. Two modes are available:\n"
@@ -262,16 +274,17 @@ void print_eth_usage(std::ostream& out)
            "             optionally protected by a passphrase, derived at m/44'/60'/0'/0/0\n"
            "             (the first account of MetaMask and most other wallets; much slower)\n"
            "\n"
-           "Pattern: hexadecimal digits and '*'. A single run of '*' is stretched to fill the 40\n"
-           "digits; otherwise the pattern must be exactly 40 characters and each '*' then stands\n"
-           "for one digit. A leading 0x is ignored. By default the case of the letters is ignored;\n"
-           "with --case-sensitive it must match the EIP-55 checksum casing that wallets display.\n"
+           "Pattern: optionally start with 0x or 0X. A short string of hexadecimal digits is a\n"
+           "prefix. A single run of '*' fills the remaining positions. With multiple runs, use\n"
+           "exactly 40 characters after 0x and each '*' matches one digit. Case is ignored unless\n"
+           "--case-sensitive is set, which matches the EIP-55 checksum casing that wallets display.\n"
+           "  0xAbC            same prefix as AbC, 0xAbC* or --prefix 0xAbC\n"
            "  8888*            address starts with 0x8888\n"
            "  *6666            address ends with 0x...6666\n"
            "  8888*6666        fixed start and fixed end\n"
            "\n"
            "Instead of a pattern the three parts can be given separately:\n"
-           "  --prefix <hex>     leading digits\n"
+           "  --prefix <hex>     leading digits, optionally preceded by 0x or 0X\n"
            "  --middle <hex>     digits somewhere in the middle (centered unless --middle-at is given)\n"
            "  --middle-at <n>    position of the first middle digit, 0 to 39 (0 is the digit after 0x)\n"
            "  --suffix <hex>     trailing digits\n"
@@ -294,6 +307,7 @@ void print_eth_usage(std::ostream& out)
            "  --help             show this text\n"
            "\n"
            "Examples:\n"
+           "  vanity-generator ethereum 0xAbC --case-sensitive\n"
            "  vanity-generator eth --prefix 8888 --suffix 6666 --output vanity.secret --hide-secret\n"
            "  vanity-generator eth --prefix 888 --middle DEAD --middle-at 18 --suffix 666\n"
            "  vanity-generator eth --case-sensitive --prefix AbC --suffix dEf\n"

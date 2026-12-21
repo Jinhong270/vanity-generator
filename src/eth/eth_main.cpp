@@ -388,20 +388,15 @@ int eth_main(std::vector<std::string>& args)
     for (std::string& item : args) {
         secure_clear(item);
     }
-    if (!parsed) {
-        std::cerr << "error: " << error << "\n\n";
-        print_eth_usage(std::cerr);
-        return 2;
-    }
-    if (options.help) {
+    if (parsed && options.help) {
         print_eth_usage(std::cout);
         print_ui_usage(std::cout);
         return 0;
     }
 
     Pattern pattern;
-    if (!parse_pattern(options.pattern, pattern, error)) {
-        std::cerr << "error: " << error << "\n";
+    if (!parsed || !parse_pattern(options.pattern, pattern, error)) {
+        std::cerr << "error: " << error << "\nRun \"vanity-generator eth --help\" for options and examples.\n";
         return 2;
     }
 

@@ -73,9 +73,9 @@ void print_main_usage(std::ostream& out)
            "\n"
            "Commands:\n"
            "  gpg      OpenPGP (GnuPG) Ed25519 key with a vanity fingerprint\n"
-           "  eth      Ethereum address with a vanity prefix, middle and/or suffix\n"
+           "  eth      Ethereum address with a vanity prefix, middle and/or suffix (alias: ethereum)\n"
            "  tron     TRON (TRX) address with a vanity prefix, middle and/or suffix\n"
-           "  onion    Tor v3 onion address with a vanity prefix, middle and/or suffix\n"
+           "  onion    Tor v3 onion address with a vanity prefix, middle and/or suffix (alias: tor)\n"
            "  monitor  live GPU hardware view: board power, voltage, temperature, clocks\n"
            "  help     show the help of a command, for example: vanity-generator help eth\n"
            "  version  print the version\n"
@@ -84,6 +84,17 @@ void print_main_usage(std::ostream& out)
            "  --version, -V    print the version and exit\n"
            "\n"
            "Run \"vanity-generator <command> --help\" for the options of a command.\n";
+}
+
+std::string canonical_command(const std::string& name)
+{
+    if (name == "ethereum") {
+        return "eth";
+    }
+    if (name == "tor") {
+        return "onion";
+    }
+    return name;
 }
 
 int run(std::vector<std::string>& args)
@@ -98,32 +109,35 @@ int run(std::vector<std::string>& args)
         print_main_usage(std::cerr);
         return 2;
     }
-    const std::string command = args[1];
+    const std::string command = canonical_command(args[1]);
     if (command == "version") {
         print_version(std::cout);
         return 0;
     }
     if (command == "help" || command == "--help" || command == "-h") {
-        if (args.size() >= 3 && args[2] == "gpg") {
+        if (args.size() < 3) {
+            print_main_usage(std::cout);
+            return 0;
+        }
+        const std::string topic = canonical_command(args[2]);
+        if (topic == "gpg") {
             print_gpg_usage(std::cout);
             print_ui_usage(std::cout);
-        } else if (args.size() >= 3 && args[2] == "eth") {
+        } else if (topic == "eth") {
             print_eth_usage(std::cout);
             print_ui_usage(std::cout);
-        } else if (args.size() >= 3 && args[2] == "tron") {
+        } else if (topic == "tron") {
             print_tron_usage(std::cout);
             print_ui_usage(std::cout);
-        } else if (args.size() >= 3 && args[2] == "onion") {
+        } else if (topic == "onion") {
             print_onion_usage(std::cout);
             print_ui_usage(std::cout);
-        } else if (args.size() >= 3 && args[2] == "monitor") {
+        } else if (topic == "monitor") {
             print_monitor_usage(std::cout);
-        } else if (args.size() >= 3) {
+        } else {
             std::cerr << "error: unknown command: " << args[2] << "\n\n";
             print_main_usage(std::cerr);
             return 2;
-        } else {
-            print_main_usage(std::cout);
         }
         return 0;
     }
