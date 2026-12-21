@@ -1,5 +1,7 @@
 # Tor onion addresses: `vanity-generator onion`
 
+You can also use `vanity-generator tor` with the same options. For example, `vanity-generator tor --prefix hello` and `vanity-generator onion --prefix hello` request the same prefix. Both `help tor` and `tor --help` show the command reference.
+
 `vanity-generator onion` searches for a Tor v3 onion service address that starts, contains and/or ends with the characters you choose. Every match is saved as a ready to use `HiddenServiceDir`, so the address is yours as soon as you copy the folder to your Tor service. It uses the same GPU search design, the same safety measures and many of the same options as `eth` and `tron`.
 
 An address is 56 base32 characters followed by `.onion`. The characters encode 35 bytes: the 32 byte Ed25519 public key of the service, a 2 byte checksum (the first two bytes of `SHA3-256(".onion checksum" | public key | 0x03)`) and the version byte `0x03`.

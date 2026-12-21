@@ -393,20 +393,15 @@ int tron_main(std::vector<std::string>& args)
     for (std::string& item : args) {
         secure_clear(item);
     }
-    if (!parsed) {
-        std::cerr << "error: " << error << "\n\n";
-        print_tron_usage(std::cerr);
-        return 2;
-    }
-    if (options.help) {
+    if (parsed && options.help) {
         print_tron_usage(std::cout);
         print_ui_usage(std::cout);
         return 0;
     }
 
     TronPattern pattern;
-    if (!parse_tron_pattern(options.pattern, options.ignore_case, pattern, error)) {
-        std::cerr << "error: " << error << "\n";
+    if (!parsed || !parse_tron_pattern(options.pattern, options.ignore_case, pattern, error)) {
+        std::cerr << "error: " << error << "\nRun \"vanity-generator tron --help\" for options and examples.\n";
         return 2;
     }
 

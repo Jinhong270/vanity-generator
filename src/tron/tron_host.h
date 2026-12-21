@@ -15,6 +15,7 @@ struct TronPattern {
     TronTarget target{};
 };
 
+bool validate_tron_part(const std::string& text, const char* option, bool ignore_case, std::string& error);
 bool parse_tron_pattern(const std::string& input, bool ignore_case, TronPattern& out, std::string& error);
 std::string tron_address_text(const EthAddress& address);
 bool tron_text_matches(const TronPattern& pattern, const std::string& address);

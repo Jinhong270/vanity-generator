@@ -38,6 +38,21 @@ uint64_t digit_mask(char c, bool ignore_case)
     return mask;
 }
 
+std::string character_error(const char* field, size_t index, char c)
+{
+    std::string message = std::string("TRON ") + field + " character " + std::to_string(index + 1);
+    if (c == '*') {
+        return message + " is '*'. Use wildcards in a pattern such as \"TX*88\" and literal Base58 characters in " + field;
+    }
+    if (c == ' ') {
+        return message + " is a space. Remove spaces from " + field;
+    }
+    if (c >= '!' && c <= '~') {
+        message += std::string(" ('") + c + "')";
+    }
+    return message + " is invalid. Use Base58 letters and digits (no 0, O, I or l)";
+}
+
 std::string base58_encode(const uint8_t* data, size_t size)
 {
     std::vector<uint32_t> digits;
@@ -155,11 +170,23 @@ std::string tron_address_text(const EthAddress& address)
     return base58_encode(data.data(), data.size());
 }
 
+bool validate_tron_part(const std::string& text, const char* option, bool ignore_case, std::string& error)
+{
+    for (size_t i = 0; i < text.size(); ++i) {
+        if (digit_mask(text[i], ignore_case) == 0) {
+            error = character_error(option, i, text[i]);
+            return false;
+        }
+    }
+    return true;
+}
+
 bool parse_tron_pattern(const std::string& input, bool ignore_case, TronPattern& out, std::string& error)
 {
     std::string text;
     size_t runs = 0;
-    for (char c : input) {
+    for (size_t i = 0; i < input.size(); ++i) {
+        const char c = input[i];
         if (c == ' ') {
             continue;
         }
@@ -168,13 +195,13 @@ bool parse_tron_pattern(const std::string& input, bool ignore_case, TronPattern&
                 ++runs;
             }
         } else if (digit_mask(c, ignore_case) == 0) {
-            error = "the pattern may only contain Base58 characters and '*' (an address never contains 0, O, I or l)";
+            error = character_error("pattern", i, c);
             return false;
         }
         text.push_back(c);
     }
     if (text.empty()) {
-        error = "the pattern is empty";
+        error = "the TRON pattern is empty. Try \"TAbc*\" or \"*8888\"";
         return false;
     }
     constexpr size_t kLength = kTronLength;
@@ -183,17 +210,19 @@ bool parse_tron_pattern(const std::string& input, bool ignore_case, TronPattern&
         const size_t last = text.find_last_of('*');
         const size_t fixed = text.size() - (last - first + 1);
         if (fixed > kLength) {
-            error = "the pattern has more than 34 fixed characters";
+            error = "the TRON pattern fixes " + std::to_string(fixed) + " characters. An address has 34 including the leading T";
             return false;
         }
         text = text.substr(0, first) + std::string(kLength - fixed, '*') + text.substr(last + 1);
     } else if (text.size() != kLength) {
-        error = runs == 0 ? "a pattern without '*' must be exactly 34 characters; use 'TAbc*' for a prefix or '*Abc' for a suffix"
-                          : "a pattern with several '*' groups must be exactly 34 characters long";
+        error = "the TRON pattern has " + std::to_string(text.size()) + " characters. ";
+        error += runs == 0 ? "Without '*' it must have exactly 34. Use \"TAbc*\" for a prefix or \"*8888\" for a suffix"
+                           : "With multiple '*' groups it must have exactly 34. Use --prefix, --middle and --suffix for automatic spacing";
         return false;
     }
     if (text[0] != '*' && (digit_mask(text[0], ignore_case) & digit_mask('T', false)) == 0) {
-        error = "a TRON address always starts with 'T', so a prefix has to start with it, for example TAbc*";
+        error = std::string("the first character of a TRON address must be 'T' (got '") + text[0] +
+                "'). Include T in the prefix, for example --prefix TAbc";
         return false;
     }
     text[0] = 'T';
@@ -215,7 +244,7 @@ bool parse_tron_pattern(const std::string& input, bool ignore_case, TronPattern&
         }
     }
     if (out.fixed_characters == 0) {
-        error = "the pattern must fix at least one character after the leading 'T'";
+        error = "every TRON address starts with 'T'. Fix at least one more character, for example --prefix TA or --suffix 88";
         return false;
     }
 
@@ -228,7 +257,20 @@ bool parse_tron_pattern(const std::string& input, bool ignore_case, TronPattern&
     anything.fill(kAnyDigit);
     const double share = matching_share(target.allowed, low, high);
     if (share <= 0.0) {
-        error = "no TRON address can match this pattern; the character after the leading 'T' is always one of 9ABCDEFGHJKLMNPQRSTUVWXYZ";
+        const int first = digit_of(low[1]);
+        const int last = digit_of(high[1]);
+        const std::string allowed(kAlphabet + first, kAlphabet + last + 1);
+        const bool upper_allowed = allowed.find(static_cast<char>(std::toupper(text[1]))) != std::string::npos;
+        if (text[1] != '*' && allowed.find(text[1]) == std::string::npos && !(ignore_case && upper_allowed)) {
+            error = std::string("invalid second TRON character '") + text[1] + "' after T. Choose one of " + allowed;
+            if (upper_allowed) {
+                error += " or use --ignore-case";
+            }
+        } else {
+            const size_t length = text.find('*');
+            error = "TRON prefix '" + text.substr(0, length) + "' is outside the Base58 range '" + low.substr(0, length) +
+                    "' to '" + high.substr(0, length) + "'. Shorten the prefix or try --prefix TX";
+        }
         return false;
     }
     out.expected_work = matching_share(anything.data(), low, high) / share;

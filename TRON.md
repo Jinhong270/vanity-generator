@@ -42,6 +42,21 @@ Things that follow from the address format:
 - The character after the leading `T` is always one of `9ABCDEFGHJKLMNPQRSTUVWXYZ`. A pattern that no address can match, such as `T8*` or `Tabc*`, is rejected at start-up instead of searching forever.
 - That second character is not evenly distributed: `T9` is about 30 times rarer and `TZ` about 3 times rarer than a typical second character, and the difficulty shown by the program takes this into account.
 
+### Fixing pattern errors
+
+| Input | What to change |
+| --- | --- |
+| `--prefix Abc` | Include the fixed first character. Use `--prefix TAbc`. |
+| `--prefix T` or `"T*"` | Choose at least one character after the fixed `T`. Try `--prefix TA` or `--suffix 88`. |
+| `--prefix T8` | The second character must be one of `9ABCDEFGHJKLMNPQRSTUVWXYZ`. Use `--suffix 8` if you want a final `8`. |
+| `"Tabc*"` | The second character must be uppercase here. Try `"TAbc*"` or `--ignore-case "Tabc*"`. |
+| `"T91*"` or `"TZz*"` | `T9` and `TZ` lie at the edges of the address range. The next character can put the prefix outside that range. Shorten the prefix or choose one within the bounds shown in the error. |
+| `--suffix 80` | Character 2 of the suffix is `0`, which Base58 excludes even with `--ignore-case`. Choose another digit such as `8`. |
+| `--prefix "TX*"` | Use `--prefix TX` for literal characters or `"TX*"` as a pattern. |
+| `--prefix TX --middle Ab --middle-at 1` | The middle overlaps the prefix. Choose a position within the reported range or omit `--middle-at` to center the middle. |
+
+Character numbers in input errors start at 1 within the named argument. The `--middle-at` option uses a zero-based position in the complete address.
+
 ### Letter case
 
 Unlike the checksum casing of Ethereum addresses, the case of a Base58 character is part of the address: `TAbc` and `Tabc` are different addresses. By default the case of every letter in your pattern must match exactly. With `--ignore-case` upper and lower case are both accepted, which halves the expected work for every letter that exists in both cases (`b` and `B`, but not `i`, `o` and `L`, whose other case is not in the alphabet).

@@ -3,6 +3,18 @@
 All notable changes to this project are listed here. The project follows [Semantic Versioning](https://semver.org/).
 `vanity-generator --version` prints the version of the binary.
 
+## 1.4.1 - 2026-12-20
+
+### Added
+
+- `ethereum` and `tor` are aliases for `eth` and `onion`. Both work with `help` and `--help`.
+- Short hexadecimal Ethereum patterns now match prefixes. `ethereum 0xAbC`, `eth AbC`, `eth --pattern 0xAbC` and `eth --prefix 0xAbC` are equivalent. See [ETHEREUM.md](ETHEREUM.md).
+
+### Changed
+
+- TRON errors identify invalid Base58 characters and their positions, explain how to correct pattern lengths and overlaps, and distinguish invalid second characters from longer prefixes outside the address range. See [TRON.md](TRON.md#fixing-pattern-errors).
+- A bare Ethereum `0x` or `0X` now produces an error even when other parts are present.
+
 ## 1.4.0 - 2026-12-19
 
 ### Added
