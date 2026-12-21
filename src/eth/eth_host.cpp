@@ -38,30 +38,30 @@ Tables build_tables()
     decode_fixed("79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798", gx, 32);
     decode_fixed("483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8", gy, 32);
     Aff generator;
-    u256_from_be(generator.x, gx);
-    u256_from_be(generator.y, gy);
+    u256_from_be(&generator.x, gx);
+    u256_from_be(&generator.y, gy);
     Pt base;
-    pt_from_affine(base, generator);
+    pt_from_affine(&base, generator);
     tables.base.resize(kBaseTableSize);
     for (int w = 0; w < kBaseWindows; ++w) {
         Pt entry = base;
         for (int j = 1; j <= kBaseWindowEntries; ++j) {
             Aff affine;
-            pt_to_affine(affine, entry);
+            pt_to_affine(&affine, entry);
             tables.base[static_cast<size_t>(w) * kBaseWindowEntries + static_cast<size_t>(j - 1)] = affine;
-            pt_add(entry, entry, base);
+            pt_add(&entry, entry, base);
         }
         for (int k = 0; k < 4; ++k) {
-            pt_add(base, base, base);
+            pt_add(&base, base, base);
         }
     }
     tables.multiples.resize(static_cast<size_t>(kEthBatch) * 16);
     for (int i = 1; i <= kEthBatch; ++i) {
         const Sc scalar = u256_from_u32(static_cast<uint32_t>(i));
         Pt point;
-        ec_mul_base(point, scalar, tables.base.data());
+        ec_mul_base(&point, scalar, tables.base.data());
         Aff affine;
-        pt_to_affine(affine, point);
+        pt_to_affine(&affine, point);
         fe_store(&tables.multiples[static_cast<size_t>(i - 1) * 16], affine.x);
         fe_store(&tables.multiples[static_cast<size_t>(i - 1) * 16 + 8], affine.y);
     }
@@ -149,7 +149,7 @@ bool bip39_words_ok(std::string& error)
 bool eth_key_valid(const uint8_t key[32])
 {
     Sc scalar;
-    u256_from_be(scalar, key);
+    u256_from_be(&scalar, key);
     const bool valid = sc_is_valid(scalar);
     secure_wipe(&scalar, sizeof(scalar));
     return valid;
@@ -168,10 +168,10 @@ void eth_random_key(uint8_t key[32])
 void eth_key_add(uint8_t key[32], uint64_t delta)
 {
     Sc scalar;
-    u256_from_be(scalar, key);
+    u256_from_be(&scalar, key);
     Sc addend = u256_from_u32(static_cast<uint32_t>(delta));
     addend.v[1] = static_cast<uint32_t>(delta >> 32);
-    sc_add(scalar, scalar, addend);
+    sc_add(&scalar, scalar, addend);
     u256_to_be(scalar, key);
     secure_wipe(&scalar, sizeof(scalar));
 }
@@ -179,13 +179,13 @@ void eth_key_add(uint8_t key[32], uint64_t delta)
 bool eth_public_point(const uint8_t key[32], uint32_t point[16])
 {
     Sc scalar;
-    u256_from_be(scalar, key);
+    u256_from_be(&scalar, key);
     bool ok = sc_is_valid(scalar);
     if (ok) {
         Pt projective;
-        ec_mul_base(projective, scalar, tables().base.data());
+        ec_mul_base(&projective, scalar, tables().base.data());
         Aff affine;
-        ok = pt_to_affine(affine, projective);
+        ok = pt_to_affine(&affine, projective);
         if (ok) {
             fe_store(point, affine.x);
             fe_store(point + 8, affine.y);
@@ -200,7 +200,7 @@ bool eth_public_point(const uint8_t key[32], uint32_t point[16])
 bool eth_address_from_key(const uint8_t key[32], EthAddress& address)
 {
     Sc scalar;
-    u256_from_be(scalar, key);
+    u256_from_be(&scalar, key);
     uint32_t words[5];
     bool ok = sc_is_valid(scalar) && eth_address_words(scalar, tables().base.data(), words);
     secure_wipe(&scalar, sizeof(scalar));
@@ -411,7 +411,7 @@ bool eth_mnemonic_derive(const uint8_t* entropy, const EthMnemonicParams& params
     hmac_sha512_init(buffer, length, ipad, opad);
     pbkdf2_sha512_2048(ipad, opad, params.salt, params.salt_blocks, seed);
     Sc scalar;
-    const bool derived = bip32_derive_eth(seed, tables().base.data(), scalar);
+    const bool derived = bip32_derive_eth(seed, tables().base.data(), &scalar);
     if (derived) {
         u256_to_be(scalar, key);
     }

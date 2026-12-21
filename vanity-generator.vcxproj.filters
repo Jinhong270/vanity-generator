@@ -61,6 +61,15 @@
     <Filter Include="Source Files\tron">
       <UniqueIdentifier>{E4B7A2D9-6C18-5F3E-8A05-9D2C1E6B4A78}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source Files\opencl">
+      <UniqueIdentifier>{C778B288-A802-4C52-AE9E-1C2F7E2B8CE0}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Header Files\opencl">
+      <UniqueIdentifier>{7B548D16-092B-4C05-BDE2-2EE8504A4882}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Resource Files">
+      <UniqueIdentifier>{7236EAC0-CB84-41D4-861E-99E91179480F}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\main.cpp">
@@ -71,6 +80,21 @@
     </ClCompile>
     <ClCompile Include="src\common\format.cpp">
       <Filter>Source Files\common</Filter>
+    </ClCompile>
+    <ClCompile Include="src\common\gpu_backend.cpp">
+      <Filter>Source Files\common</Filter>
+    </ClCompile>
+    <ClCompile Include="src\common\gpu_options.cpp">
+      <Filter>Source Files\common</Filter>
+    </ClCompile>
+    <ClCompile Include="src\opencl\opencl_backend.cpp">
+      <Filter>Source Files\opencl</Filter>
+    </ClCompile>
+    <ClCompile Include="src\opencl\opencl_devices.cpp">
+      <Filter>Source Files\opencl</Filter>
+    </ClCompile>
+    <ClCompile Include="src\opencl\opencl_program.cpp">
+      <Filter>Source Files\opencl</Filter>
     </ClCompile>
     <ClCompile Include="src\common\hash.cpp">
       <Filter>Source Files\common</Filter>
@@ -161,7 +185,28 @@
     <ClInclude Include="src\common\gpu_info.h">
       <Filter>Header Files\common</Filter>
     </ClInclude>
-    <ClInclude Include="src\common\gpu_pci.h">
+    <ClInclude Include="src\common\gpu_backend.h">
+      <Filter>Header Files\common</Filter>
+    </ClInclude>
+    <ClInclude Include="src\common\gpu_options.h">
+      <Filter>Header Files\common</Filter>
+    </ClInclude>
+    <ClInclude Include="src\common\gpu_policy.h">
+      <Filter>Header Files\common</Filter>
+    </ClInclude>
+    <ClInclude Include="src\opencl\opencl_api.h">
+      <Filter>Header Files\opencl</Filter>
+    </ClInclude>
+    <ClInclude Include="src\opencl\opencl_backend.h">
+      <Filter>Header Files\opencl</Filter>
+    </ClInclude>
+    <ClInclude Include="src\opencl\opencl_program.h">
+      <Filter>Header Files\opencl</Filter>
+    </ClInclude>
+    <ClInclude Include="src\eth\key_search.h">
+      <Filter>Header Files\eth</Filter>
+    </ClInclude>
+    <ClInclude Include="src\common\cuda_backend.h">
       <Filter>Header Files\common</Filter>
     </ClInclude>
     <ClInclude Include="src\common\hash.h">
@@ -286,7 +331,7 @@
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <CudaCompile Include="src\common\gpu_pci.cu">
+    <CudaCompile Include="src\common\cuda_backend.cu">
       <Filter>CUDA Files\common</Filter>
     </CudaCompile>
     <CudaCompile Include="src\gpg\gpu.cu">
@@ -298,5 +343,13 @@
     <CudaCompile Include="src\onion\gpu_onion.cu">
       <Filter>CUDA Files\onion</Filter>
     </CudaCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="vanity-generator.rc">
+      <Filter>Resource Files</Filter>
+    </ResourceCompile>
+    <None Include="src\opencl\search.cl">
+      <Filter>Source Files\opencl</Filter>
+    </None>
   </ItemGroup>
 </Project>

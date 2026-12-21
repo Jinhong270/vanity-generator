@@ -149,7 +149,8 @@ bool Session::start()
     color_ = cfg_.ui.color && term::color_allowed() && stderr_tty_;
     glyphs_ = make_glyphs(cfg_.ui.unicode < 0 ? term::prefers_unicode() : cfg_.ui.unicode == 1);
 
-    const bool opened = telemetry_.open(cfg_.gpu.pci_bus_id, cfg_.device_index, cfg_.ui.voltage_probe);
+    const int nvml_index = cfg_.gpu.opencl ? -1 : cfg_.device_index;
+    const bool opened = cfg_.gpu.nvidia && telemetry_.open(cfg_.gpu.pci_bus_id, nvml_index, cfg_.ui.voltage_probe);
     if (!opened && cfg_.hardware_only) {
         error_ = telemetry_.info().note;
         finished_ = true;
@@ -766,14 +767,18 @@ Row Session::device_row() const
         row.add(" " + glyphs_.sep + " ", Tone::Dim);
         row.add(text, tone);
     };
-    if (cfg_.gpu.major > 0) {
-        part("sm_" + std::to_string(cfg_.gpu.major) + std::to_string(cfg_.gpu.minor));
+    if (cfg_.gpu.opencl) {
+        part("OpenCL");
+    } else if (cfg_.gpu.major > 0) {
+        part("CUDA sm_" + std::to_string(cfg_.gpu.major) + std::to_string(cfg_.gpu.minor));
     }
     if (cfg_.gpu.multiprocessors > 0) {
-        part(std::to_string(cfg_.gpu.multiprocessors) + " SM");
+        part(std::to_string(cfg_.gpu.multiprocessors) + (cfg_.gpu.opencl ? " CU" : " SM"));
     }
     if (info.vram_total_mb > 0.0) {
         part(fmt("%.0f GB", info.vram_total_mb / 1024.0));
+    } else if (cfg_.gpu.memory_bytes != 0) {
+        part(fmt("%.1f GB", cfg_.gpu.memory_bytes / 1073741824.0));
     }
     const int gen = hw_.pcie_gen.ok ? static_cast<int>(hw_.pcie_gen.value) : info.pcie_gen_max;
     const int width = hw_.pcie_width.ok ? static_cast<int>(hw_.pcie_width.value) : info.pcie_width_max;
@@ -784,7 +789,7 @@ Row Session::device_row() const
         part("driver " + info.driver);
     }
     if (!info.available) {
-        part("no telemetry: " + info.note, Tone::Warn);
+        part(cfg_.gpu.nvidia ? "no telemetry: " + info.note : "NVML sensors unavailable", Tone::Warn);
     }
     return row;
 }

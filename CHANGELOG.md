@@ -3,6 +3,21 @@
 All notable changes to this project are listed here. The project follows [Semantic Versioning](https://semver.org/).
 `vanity-generator --version` prints the version of the binary.
 
+## 1.5.0 - 2026-12-21
+
+### Added
+
+- OpenCL 1.2 GPU support for OpenPGP, Ethereum, TRON and Tor v3 onion generation, including both mnemonic modes. The driver compiles the selected kernel from source embedded in the Windows executable.
+- `--opencl` selects OpenCL. Use `--opencl --force` to override working CUDA or proceed on an NVIDIA GPU without CUDA. `--force` alone is rejected.
+- An [OpenCL-only build](README.md#opencl-only) for systems without the CUDA Toolkit, plus GPU selection tests and independent end-to-end checks.
+- Windows file properties for `vanity-generator.exe`, including the program and file versions, description, original filename and Jinhong270 copyright.
+
+### Changed
+
+- CUDA remains the default on supported NVIDIA hardware. When the selected GPU cannot use CUDA, the generator announces the switch to OpenCL. When CUDA is missing on NVIDIA, it stops with installation instructions.
+- Both backends use the same startup tests and CPU verification of matches. OpenCL clears entropy and parameter buffers after each mnemonic batch. See [SECURITY.md](SECURITY.md) for memory handling.
+- The dashboard identifies the active backend and displays OpenCL compute units. OpenCL searches only use NVIDIA sensors when the PCI bus ID matches.
+
 ## 1.4.1 - 2026-12-20
 
 ### Added

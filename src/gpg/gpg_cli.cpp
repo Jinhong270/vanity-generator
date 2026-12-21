@@ -206,6 +206,10 @@ bool parse_options(const std::vector<std::string>& args, Options& options, std::
                 return false;
             }
             options.count = static_cast<uint32_t>(number);
+        } else if (arg == "--opencl") {
+            options.gpu.opencl = true;
+        } else if (arg == "--force") {
+            options.gpu.force = true;
         } else if (arg == "--device") {
             if (!take(text)) {
                 return false;
@@ -214,7 +218,7 @@ bool parse_options(const std::vector<std::string>& args, Options& options, std::
                 error = "invalid value for --device: " + text;
                 return false;
             }
-            options.device = static_cast<int>(number);
+            options.gpu.device = static_cast<int>(number);
         } else if (arg == "--threads") {
             if (!take(text)) {
                 return false;
@@ -233,6 +237,9 @@ bool parse_options(const std::vector<std::string>& args, Options& options, std::
     }
     if (options.help) {
         return true;
+    }
+    if (!options.gpu.validate(error)) {
+        return false;
     }
     if (!to_set) {
         parse_time("now", options.to_time);
@@ -269,7 +276,7 @@ void print_gpg_usage(std::ostream& out)
            "\n"
            "Searches for an Ed25519 OpenPGP key (GnuPG compatible, v4) whose fingerprint\n"
            "matches a pattern. The key creation time is part of the fingerprint, so the\n"
-           "search sweeps creation times between --from and --to on an NVIDIA GPU.\n"
+           "search sweeps creation times between --from and --to on the selected GPU.\n"
            "\n"
            "Pattern: hexadecimal digits and '*'. A single run of '*' is stretched to fill the\n"
            "40-digit fingerprint; otherwise the pattern must be exactly 40 characters.\n"
@@ -286,9 +293,9 @@ void print_gpg_usage(std::ostream& out)
            "  --to <time>        latest creation time, default now\n"
            "                     time: unix seconds, YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS (UTC)\n"
            "  --count <n>        number of matching keys to find, default 1\n"
-           "  --device <n>       CUDA device index, default 0\n"
            "  --threads <n>      CPU threads for key generation, default all\n"
            "  --output <file>    append the armored private keys to this file\n"
            "  --hide-secret      do not print private keys to the console (needs --output)\n"
            "  --help             show this text\n";
+    print_gpu_usage(out);
 }

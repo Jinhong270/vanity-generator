@@ -55,11 +55,13 @@ vanity-generator eth --mode mnemonic --words 24 --ask-passphrase --prefix 0xab -
 | `--ask-passphrase` | Enter and confirm a BIP39 passphrase without echo in mnemonic mode. |
 | `--passphrase <text>` | Supply the passphrase on the command line in mnemonic mode. Shell history and process listings may expose it. |
 | `--count <n>` | Stop after this many matches. The default is 1. |
-| `--device <n>` | Choose the CUDA device by index. The default is 0. |
+| `--device <n>` | GPU index, default 0. See [GPU selection](README.md#gpu-selection) |
+| `--opencl` | Select OpenCL explicitly |
+| `--force` | Allow `--opencl` when CUDA is available or missing on NVIDIA |
 | `--threads <n>` | Select the CPU thread count for generating starting keys in key mode. The default uses all available threads. |
 | `--output <file>` | Append results and secrets to a file in plain text. |
 | `--hide-secret` | Hide secrets on the console after a successful save. Requires `--output`. |
-| `--no-gpu-sweep` | Skip the final overwrite of free GPU memory in mnemonic mode. See [SECURITY.md](SECURITY.md). |
+| `--no-gpu-sweep` | Skip the final CUDA memory sweep in mnemonic mode. See [SECURITY.md](SECURITY.md) |
 
 The [dashboard options](README.md#display-options) include `--duration` for a time limit and `--log` for a telemetry CSV. Press `q` or `Ctrl+C` to stop.
 

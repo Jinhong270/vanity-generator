@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+#include "../common/gpu_options.h"
+
 struct OnionOptions {
     std::string pattern;
     std::string prefix;
@@ -12,7 +14,7 @@ struct OnionOptions {
     std::string middle;
     int middle_at = -1;
     uint32_t count = 1;
-    int device = 0;
+    GpuOptions gpu;
     unsigned threads = 0;
     std::string output = "onion-keys";
     bool help = false;

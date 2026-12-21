@@ -69,45 +69,9 @@ search_kernel(const uint32_t* __restrict__ keys, uint32_t first_timestamp, uint6
 
 }
 
-bool gpu_init(int device, GpuInfo& info, std::string& error)
+bool gpu_gpg_prepare(std::string& error)
 {
-    cudaSetDeviceFlags(cudaDeviceScheduleBlockingSync);
-    cudaGetLastError();
-
-    int device_count = 0;
-    cudaError_t status = cudaGetDeviceCount(&device_count);
-    if (status != cudaSuccess) {
-        error = describe("cannot query CUDA devices", status);
-        return false;
-    }
-    if (device_count == 0) {
-        error = "no CUDA capable device was found";
-        return false;
-    }
-    if (device < 0 || device >= device_count) {
-        error = "device index out of range, " + std::to_string(device_count) + " device(s) available";
-        return false;
-    }
-    status = cudaSetDevice(device);
-    if (status != cudaSuccess) {
-        error = describe("cannot select the CUDA device", status);
-        return false;
-    }
-
-    cudaDeviceProp properties;
-    status = cudaGetDeviceProperties(&properties, device);
-    if (status != cudaSuccess) {
-        error = describe("cannot read the CUDA device properties", status);
-        return false;
-    }
-    info.name = properties.name;
-    info.major = properties.major;
-    info.minor = properties.minor;
-    int multiprocessors = 0;
-    cudaDeviceGetAttribute(&multiprocessors, cudaDevAttrMultiProcessorCount, device);
-    info.multiprocessors = multiprocessors;
-
-    status = cudaMalloc(reinterpret_cast<void**>(&g_device_keys), static_cast<size_t>(kGpuMaxKeys) * kKeyWordCount * sizeof(uint32_t));
+    cudaError_t status = cudaMalloc(reinterpret_cast<void**>(&g_device_keys), static_cast<size_t>(kGpuMaxKeys) * kKeyWordCount * sizeof(uint32_t));
     if (status != cudaSuccess) {
         error = describe("cannot allocate device memory", status);
         return false;

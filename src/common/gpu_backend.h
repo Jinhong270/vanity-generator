@@ -1,0 +1,39 @@
+#pragma once
+
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "gpu_info.h"
+#include "gpu_options.h"
+
+struct Sha1Target;
+struct GpuHit;
+struct EthTarget;
+struct EthMnemonicParams;
+struct TronTarget;
+struct OnionTarget;
+
+enum class GpuTask { Gpg, EthKey, TronKey, Onion, EthMnemonic, TronMnemonic };
+
+class GpuBackend {
+public:
+    virtual ~GpuBackend() = default;
+    GpuInfo info;
+
+    virtual bool run_gpg(const std::vector<uint32_t>& keys, uint32_t count, uint32_t first, uint64_t span, const Sha1Target& target,
+                         std::vector<GpuHit>& hits, uint32_t& total, std::string& error) = 0;
+
+    virtual bool prepare_keys(uint32_t count, std::string& error) = 0;
+    virtual bool load_keys(uint32_t first, uint32_t count, const uint32_t* points, std::string& error) = 0;
+    virtual bool run_keys(uint32_t count, uint32_t batches, const EthTarget& target, std::vector<uint32_t>& steps, std::string& error) = 0;
+    virtual bool run_keys(uint32_t count, uint32_t batches, const TronTarget& target, std::vector<uint32_t>& steps, std::string& error) = 0;
+    virtual bool run_keys(uint32_t count, uint32_t batches, const OnionTarget& target, std::vector<uint32_t>& steps, std::string& error) = 0;
+
+    virtual bool prepare_mnemonic(uint32_t count, uint32_t entropy_len, std::string& error) = 0;
+    virtual bool run_mnemonic(const uint8_t* entropy, uint32_t count, const EthMnemonicParams& params, const TronTarget* tron,
+                              std::vector<uint32_t>& hits, uint32_t& total, std::string& error) = 0;
+};
+
+std::unique_ptr<GpuBackend> open_gpu(const GpuOptions& options, GpuTask task, std::string& error);

@@ -74,11 +74,13 @@ Unlike the checksum casing of Ethereum addresses, the case of a Base58 character
 | `--passphrase <text>` | BIP39 passphrase (mnemonic mode), visible in shell history and process listings |
 | `--ask-passphrase` | ask for the BIP39 passphrase without echo (mnemonic mode) |
 | `--count <n>` | number of matches to find, default 1 |
-| `--device <n>` | CUDA device index, default 0 |
+| `--device <n>` | GPU index, default 0. See [GPU selection](README.md#gpu-selection) |
+| `--opencl` | Select OpenCL explicitly |
+| `--force` | Allow `--opencl` when CUDA is available or missing on NVIDIA |
 | `--threads <n>` | CPU threads for generating start keys (key mode), default all |
 | `--output <file>` | append the results, including the secrets, to this file (created readable by your user only) |
 | `--hide-secret` | do not print secrets to the console, needs `--output` |
-| `--no-gpu-sweep` | mnemonic mode: skip the final overwrite of the free video memory (see [SECURITY.md](SECURITY.md)) |
+| `--no-gpu-sweep` | Skip the final CUDA memory sweep in mnemonic mode. See [SECURITY.md](SECURITY.md) |
 
 The display options of the dashboard (`--ui`, `--refresh`, `--no-color`, `--ascii`, `--unicode`, `--voltage`, `--duration`, `--log`) work as for the other commands. Press `Ctrl+C` or `q` to stop.
 

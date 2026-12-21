@@ -145,6 +145,10 @@ bool parse_onion_options(std::vector<std::string>& args, OnionOptions& options, 
                 return false;
             }
             options.count = static_cast<uint32_t>(number);
+        } else if (arg == "--opencl") {
+            options.gpu.opencl = true;
+        } else if (arg == "--force") {
+            options.gpu.force = true;
         } else if (arg == "--device") {
             if (!take(text)) {
                 return false;
@@ -153,7 +157,7 @@ bool parse_onion_options(std::vector<std::string>& args, OnionOptions& options, 
                 error = "invalid value for --device: " + text;
                 return false;
             }
-            options.device = static_cast<int>(number);
+            options.gpu.device = static_cast<int>(number);
         } else if (arg == "--threads") {
             if (!take(text)) {
                 return false;
@@ -172,6 +176,9 @@ bool parse_onion_options(std::vector<std::string>& args, OnionOptions& options, 
     }
     if (options.help) {
         return true;
+    }
+    if (!options.gpu.validate(error)) {
+        return false;
     }
     if (options.output.empty()) {
         error = "--output must not be empty";
@@ -209,7 +216,6 @@ void print_onion_usage(std::ostream& out)
            "  --output <dir>     folder that receives one <address>.onion directory per match,\n"
            "                     default onion-keys (created readable by your user only)\n"
            "  --count <n>        number of matching addresses to find, default 1\n"
-           "  --device <n>       CUDA device index, default 0\n"
            "  --threads <n>      CPU threads for generating start keys, default all\n"
            "  --help             show this text\n"
            "\n"
@@ -218,4 +224,5 @@ void print_onion_usage(std::ostream& out)
            "  vanity-generator onion \"hello*\" --output keys\n"
            "  vanity-generator onion --prefix my --suffix aad --count 3\n"
            "  vanity-generator onion --prefix abc --middle def --middle-at 20\n";
+    print_gpu_usage(out);
 }

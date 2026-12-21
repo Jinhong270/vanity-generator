@@ -4,7 +4,7 @@
 #include <vector>
 
 #include "../common/secure.h"
-#include "gpu_onion.h"
+#include "../common/gpu_backend.h"
 #include "onion_host.h"
 
 namespace {
@@ -137,12 +137,12 @@ bool check_primitives(std::string& error)
     F25519 x = f25519_from_u32(121666u);
     F25519 inverse;
     F25519 product;
-    f25519_inv(inverse, x);
-    f25519_mul(product, x, inverse);
-    f25519_freeze(product, product);
+    f25519_inv(&inverse, x);
+    f25519_mul(&product, x, inverse);
+    f25519_freeze(&product, product);
     F25519 minus_one;
-    f25519_sub(minus_one, f25519_from_u32(0u), f25519_from_u32(1u));
-    f25519_freeze(minus_one, minus_one);
+    f25519_sub(&minus_one, f25519_from_u32(0u), f25519_from_u32(1u));
+    f25519_freeze(&minus_one, minus_one);
     bool field_ok = product.v[0] == 1u && minus_one.v[0] == 0xFFFFFFECu && minus_one.v[7] == 0x7FFFFFFFu;
     for (int i = 1; i < 8; ++i) {
         field_ok = field_ok && product.v[i] == 0u;
@@ -229,7 +229,7 @@ bool onion_cpu_self_test(std::string& error)
     return check_primitives(error) && check_patterns(error) && check_key_search(error);
 }
 
-bool onion_gpu_self_test(std::string& error)
+bool onion_gpu_self_test(GpuBackend& gpu, std::string& error)
 {
     constexpr uint32_t kLanes = 64;
     std::vector<uint32_t> random_points(static_cast<size_t>(kLanes) * 16);
@@ -256,11 +256,11 @@ bool onion_gpu_self_test(std::string& error)
             }
             const uint32_t lanes = test.weak ? 1u : kLanes;
             const uint32_t known_lane = test.weak ? 0u : vector.thread;
-            if (!gpu_onion_load(0, lanes, test.weak ? known.data() : points.data(), error)) {
+            if (!gpu.load_keys(0, lanes, test.weak ? known.data() : points.data(), error)) {
                 return false;
             }
             std::vector<uint32_t> steps;
-            if (!gpu_onion_run(lanes, 2, pattern.target, steps, error)) {
+            if (!gpu.run_keys(lanes, 2, pattern.target, steps, error)) {
                 return false;
             }
             const uint32_t expected = test.expected ? vector.offset : 0u;

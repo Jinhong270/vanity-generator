@@ -14,12 +14,11 @@
 
 #include "../common/console.h"
 #include "../common/format.h"
-#include "../common/gpu_pci.h"
+#include "../common/gpu_backend.h"
 #include "../common/secure.h"
 #include "../common/session.h"
 #include "../common/ui_options.h"
 #include "../eth/eth_selftest.h"
-#include "../eth/gpu_eth.h"
 #include "tron_cli.h"
 #include "tron_host.h"
 #include "tron_selftest.h"
@@ -182,15 +181,15 @@ void seed_thread(uint8_t* key, uint32_t* point)
     }
 }
 
-int run_key_mode(const TronOptions& options, const TronPattern& pattern, const GpuInfo& gpu_info, Session& session)
+int run_key_mode(const TronOptions& options, const TronPattern& pattern, GpuBackend& gpu, Session& session)
 {
     std::string error;
-    const uint32_t thread_count = std::max<uint32_t>(1024u, static_cast<uint32_t>(gpu_info.multiprocessors) * 512u);
-    if (!gpu_eth_key_prepare(thread_count, error)) {
+    const uint32_t thread_count = gpu.info.key_lanes();
+    if (!gpu.prepare_keys(thread_count, error)) {
         std::cerr << "error: " << error << "\n";
         return 1;
     }
-    if (!tron_gpu_key_self_test(error)) {
+    if (!tron_gpu_key_self_test(gpu, error)) {
         std::cerr << "error: GPU self-test failed: " << error << "\n";
         return 1;
     }
@@ -206,7 +205,7 @@ int run_key_mode(const TronOptions& options, const TronPattern& pattern, const G
     report_secret_memory(session);
     std::fprintf(stderr, "generating %u independent random start keys ...\n", thread_count);
     parallel_for(thread_count, cpu_threads, [&](size_t t) { seed_thread(&scalars[t * 32], &points[t * 16]); });
-    if (!gpu_eth_key_load(0, thread_count, points.data(), error)) {
+    if (!gpu.load_keys(0, thread_count, points.data(), error)) {
         std::cerr << "error: " << error << "\n";
         secure_wipe(scalars.data(), scalars.size());
         return 1;
@@ -214,7 +213,7 @@ int run_key_mode(const TronOptions& options, const TronPattern& pattern, const G
 
     session.start();
     uint64_t global_steps = 0;
-    uint32_t batches = 4;
+    uint32_t batches = gpu.info.opencl ? 1u : 4u;
     uint32_t found = 0;
     bool failed = false;
     std::vector<uint32_t> steps_result;
@@ -226,7 +225,7 @@ int run_key_mode(const TronOptions& options, const TronPattern& pattern, const G
         }
         const uint32_t steps = batches * static_cast<uint32_t>(kEthBatch);
         const auto launch_start = std::chrono::steady_clock::now();
-        if (!gpu_tron_key_run(thread_count, batches, pattern.target, steps_result, error)) {
+        if (!gpu.run_keys(thread_count, batches, pattern.target, steps_result, error)) {
             session.warn("error: " + error);
             failed = true;
             break;
@@ -273,7 +272,7 @@ int run_key_mode(const TronOptions& options, const TronPattern& pattern, const G
                 while (n + run < hit_threads.size() && hit_threads[n + run] == hit_threads[n] + run) {
                     ++run;
                 }
-                if (!gpu_eth_key_load(hit_threads[n], static_cast<uint32_t>(run), &points[static_cast<size_t>(hit_threads[n]) * 16], error)) {
+                if (!gpu.load_keys(hit_threads[n], static_cast<uint32_t>(run), &points[static_cast<size_t>(hit_threads[n]) * 16], error)) {
                     session.warn("error: " + error);
                     failed = true;
                 }
@@ -290,7 +289,7 @@ int run_key_mode(const TronOptions& options, const TronPattern& pattern, const G
     return ((found > 0 || session.ended_by_duration()) && !failed) ? 0 : 1;
 }
 
-int run_mnemonic_mode(const TronOptions& options, const TronPattern& pattern, const SecureString& passphrase, Session& session)
+int run_mnemonic_mode(const TronOptions& options, const TronPattern& pattern, const SecureString& passphrase, GpuBackend& gpu, Session& session)
 {
     std::string error;
     EthMnemonicParams params;
@@ -299,11 +298,11 @@ int run_mnemonic_mode(const TronOptions& options, const TronPattern& pattern, co
         std::cerr << "error: " << error << "\n";
         return 2;
     }
-    if (!gpu_eth_mnemonic_prepare(kMaxMnemonicBatch, params.entropy_len, error)) {
+    if (!gpu.prepare_mnemonic(kMaxMnemonicBatch, params.entropy_len, error)) {
         std::cerr << "error: " << error << "\n";
         return 1;
     }
-    if (!tron_gpu_mnemonic_self_test(error)) {
+    if (!tron_gpu_mnemonic_self_test(gpu, error)) {
         std::cerr << "error: GPU self-test failed: " << error << "\n";
         return 1;
     }
@@ -311,7 +310,7 @@ int run_mnemonic_mode(const TronOptions& options, const TronPattern& pattern, co
 
     const bool passphrase_used = !passphrase.empty();
     SecureBytes entropy(static_cast<size_t>(kMaxMnemonicBatch) * params.entropy_len);
-    uint32_t count = 1024;
+    uint32_t count = gpu.info.opencl ? 256u : 1024u;
     uint32_t found = 0;
     bool failed = false;
     std::vector<uint32_t> hits;
@@ -326,7 +325,7 @@ int run_mnemonic_mode(const TronOptions& options, const TronPattern& pattern, co
         secure_random(entropy.data(), static_cast<size_t>(count) * params.entropy_len);
         uint32_t total_hits = 0;
         const auto launch_start = std::chrono::steady_clock::now();
-        if (!gpu_tron_mnemonic_run(entropy.data(), count, params, pattern.target, hits, total_hits, error)) {
+        if (!gpu.run_mnemonic(entropy.data(), count, params, &pattern.target, hits, total_hits, error)) {
             session.warn("error: " + error);
             failed = true;
             break;
@@ -405,6 +404,14 @@ int tron_main(std::vector<std::string>& args)
         return 2;
     }
 
+    const GpuTask task = options.mode == TronMode::Key ? GpuTask::TronKey : GpuTask::TronMnemonic;
+    auto backend = open_gpu(options.gpu, task, error);
+    if (!backend) {
+        std::cerr << "error: " << error << "\n";
+        return 1;
+    }
+    GpuBackend& gpu = *backend;
+
     SecureString& passphrase = options.passphrase;
     if (options.mode == TronMode::Mnemonic) {
         if (options.ask_passphrase) {
@@ -438,16 +445,8 @@ int tron_main(std::vector<std::string>& args)
         return 1;
     }
 
-    GpuInfo gpu_info;
-    if (!gpu_eth_init(options.device, gpu_info, error)) {
-        std::cerr << "error: " << error << "\n";
-        return 1;
-    }
-    gpu_pci_bus_id(options.device, gpu_info.pci_bus_id);
-
     if (classic_output()) {
-        std::printf("device       : %s (sm_%d%d, %d multiprocessors)\n", gpu_info.name.c_str(), gpu_info.major, gpu_info.minor,
-                    gpu_info.multiprocessors);
+        std::printf("device       : %s\n", gpu.info.description().c_str());
         if (options.mode == TronMode::Key) {
             std::printf("mode         : private key\n");
         } else {
@@ -474,8 +473,8 @@ int tron_main(std::vector<std::string>& args)
     config.expected_work = pattern.expected_work;
     config.fixed_digits = pattern.fixed_characters;
     config.wanted = options.count;
-    config.gpu = gpu_info;
-    config.device_index = options.device;
+    config.gpu = gpu.info;
+    config.device_index = options.gpu.device;
     config.ui = global_ui_options();
     config.notes.push_back(options.ignore_case ? "case is ignored: upper and lower case letters are both accepted"
                                                : "case must match exactly; add --ignore-case to accept both cases");
@@ -484,8 +483,8 @@ int tron_main(std::vector<std::string>& args)
     std::signal(SIGINT, handle_signal);
     std::signal(SIGTERM, handle_signal);
 
-    const int result = options.mode == TronMode::Key ? run_key_mode(options, pattern, gpu_info, session)
-                                                     : run_mnemonic_mode(options, pattern, passphrase, session);
-    gpu_eth_shutdown(!options.no_gpu_sweep);
-    return result;
+    if (options.mode == TronMode::Key) {
+        return run_key_mode(options, pattern, gpu, session);
+    }
+    return run_mnemonic_mode(options, pattern, passphrase, gpu, session);
 }

@@ -1,0 +1,131 @@
+#include "gpu_backend.h"
+
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <dxgi.h>
+#include <wrl/client.h>
+
+#include <algorithm>
+#include <iostream>
+#include <utility>
+
+#include "cuda_backend.h"
+#include "../opencl/opencl_backend.h"
+
+namespace {
+
+bool has_nvidia_adapter()
+{
+    using Microsoft::WRL::ComPtr;
+    ComPtr<IDXGIFactory1> factory;
+    if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) {
+        return false;
+    }
+    for (UINT i = 0;; ++i) {
+        ComPtr<IDXGIAdapter1> adapter;
+        if (FAILED(factory->EnumAdapters1(i, &adapter))) {
+            return false;
+        }
+        DXGI_ADAPTER_DESC1 desc{};
+        if (SUCCEEDED(adapter->GetDesc1(&desc)) && desc.VendorId == 0x10DE && !(desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)) {
+            return true;
+        }
+    }
+}
+
+std::string cuda_error(GpuDecision decision, const std::string& detail)
+{
+    std::string message;
+    if (decision == GpuDecision::RequireForce) {
+        message = "CUDA is available. Omit --opencl to use CUDA";
+    } else if (decision == GpuDecision::RequireCudaBuild) {
+        message = "NVIDIA GPU detected. Install the CUDA-enabled build and a compatible NVIDIA driver";
+    } else {
+        message = "NVIDIA GPU detected but CUDA is unavailable";
+        if (!detail.empty()) {
+            message += " (" + detail + ")";
+        }
+        message += ". Install or update the NVIDIA driver with CUDA support";
+    }
+    return message + ", or use --opencl --force to run OpenCL";
+}
+
+}
+
+std::unique_ptr<GpuBackend> open_gpu(const GpuOptions& options, GpuTask task, std::string& error)
+{
+    if (!options.validate(error)) {
+        return nullptr;
+    }
+    CudaProbe cuda;
+#ifdef VG_WITH_CUDA
+    if (!options.force) {
+        cuda = probe_cuda(options.opencl ? 0 : options.device);
+        if (options.opencl) {
+            for (int i = 1; i < cuda.count && cuda.status != CudaStatus::Ready; ++i) {
+                auto other = probe_cuda(i);
+                if (other.status == CudaStatus::Ready) {
+                    cuda = std::move(other);
+                }
+            }
+        }
+        const auto decision = choose_backend(options, true, cuda.status);
+        if (decision == GpuDecision::Cuda) {
+            return open_cuda(task, std::move(cuda.info), !options.no_gpu_sweep, error);
+        }
+        if (decision == GpuDecision::RequireForce ||
+            (decision == GpuDecision::InstallCuda && !options.opencl && options.device < cuda.count)) {
+            error = cuda_error(decision, cuda.problem);
+            return nullptr;
+        }
+    }
+#endif
+
+    std::string cl_error;
+    auto devices = opencl_devices(cl_error);
+    int index = options.device;
+    if (!options.opencl && cuda.status == CudaStatus::Unsupported) {
+        const auto match = std::find_if(devices.begin(), devices.end(), [&](const OpenClDevice& device) {
+            if (!device.info.nvidia) {
+                return false;
+            }
+            if (!cuda.info.pci_bus_id.empty() && !device.info.pci_bus_id.empty()) {
+                return _stricmp(cuda.info.pci_bus_id.c_str(), device.info.pci_bus_id.c_str()) == 0;
+            }
+            return cuda.info.name == device.info.name;
+        });
+        if (match == devices.end()) {
+            error = "this build has no compatible CUDA kernel for " + cuda.info.name + " and no matching OpenCL GPU was found";
+            return nullptr;
+        }
+        index = static_cast<int>(match - devices.begin());
+    } else if (!options.opencl && cuda.count > 0) {
+        index -= cuda.count;
+        std::erase_if(devices, [](const OpenClDevice& device) { return device.info.nvidia; });
+    }
+    if (index < 0 || static_cast<size_t>(index) >= devices.size()) {
+        if (devices.empty() && cuda.count == 0) {
+            if (!options.force && index == 0 && has_nvidia_adapter()) {
+                error = cuda_error(choose_backend(options, true, cuda.status), cuda.problem);
+            } else {
+                error = cl_error;
+            }
+        } else {
+            const auto total = devices.size() + (options.opencl ? 0 : cuda.count);
+            error = "device index out of range, " + std::to_string(total) + " GPU(s) available";
+        }
+        return nullptr;
+    }
+    const OpenClDevice& device = devices[index];
+    const GpuDecision decision = choose_backend(options, device.info.nvidia, cuda.status);
+    if (decision == GpuDecision::Fallback) {
+        std::cerr << "note: " << device.info.name
+                  << (device.info.nvidia ? " has no compatible CUDA kernel in this build." : " does not support CUDA.")
+                  << " Falling back to OpenCL.\n";
+    } else if (decision != GpuDecision::OpenCL) {
+        error = cuda_error(decision, cuda.problem);
+        return nullptr;
+    }
+    return open_opencl(device, task, error);
+}

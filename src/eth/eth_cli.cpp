@@ -196,7 +196,7 @@ bool parse_eth_options(std::vector<std::string>& args, EthOptions& options, std:
         } else if (arg == "--case-sensitive") {
             options.case_sensitive = true;
         } else if (arg == "--no-gpu-sweep") {
-            options.no_gpu_sweep = true;
+            options.gpu.no_gpu_sweep = true;
         } else if (arg == "--count") {
             if (!take(text)) {
                 return false;
@@ -206,6 +206,10 @@ bool parse_eth_options(std::vector<std::string>& args, EthOptions& options, std:
                 return false;
             }
             options.count = static_cast<uint32_t>(number);
+        } else if (arg == "--opencl") {
+            options.gpu.opencl = true;
+        } else if (arg == "--force") {
+            options.gpu.force = true;
         } else if (arg == "--device") {
             if (!take(text)) {
                 return false;
@@ -214,7 +218,7 @@ bool parse_eth_options(std::vector<std::string>& args, EthOptions& options, std:
                 error = "invalid value for --device: " + text;
                 return false;
             }
-            options.device = static_cast<int>(number);
+            options.gpu.device = static_cast<int>(number);
         } else if (arg == "--threads") {
             if (!take(text)) {
                 return false;
@@ -234,6 +238,9 @@ bool parse_eth_options(std::vector<std::string>& args, EthOptions& options, std:
     if (options.help) {
         return true;
     }
+    if (!options.gpu.validate(error)) {
+        return false;
+    }
     if (options.mode == EthMode::Key) {
         if (options.words_set) {
             error = "--words only applies to --mode mnemonic";
@@ -243,7 +250,7 @@ bool parse_eth_options(std::vector<std::string>& args, EthOptions& options, std:
             error = "a passphrase only applies to --mode mnemonic";
             return false;
         }
-        if (options.no_gpu_sweep) {
+        if (options.gpu.no_gpu_sweep) {
             error = "--no-gpu-sweep only applies to --mode mnemonic";
             return false;
         }
@@ -299,11 +306,10 @@ void print_eth_usage(std::ostream& out)
            "  --case-sensitive   also match the upper and lower case of the pattern letters against the\n"
            "                     EIP-55 checksum casing; every letter doubles the expected work\n"
            "  --count <n>        number of matching addresses to find, default 1\n"
-           "  --device <n>       CUDA device index, default 0\n"
            "  --threads <n>      CPU threads for generating start keys (key mode), default all\n"
            "  --output <file>    append the results, including the secrets, to this file\n"
            "  --hide-secret      do not print secrets to the console (needs --output)\n"
-           "  --no-gpu-sweep     mnemonic mode: skip the final overwrite of the free video memory\n"
+           "  --no-gpu-sweep     CUDA mnemonic mode: skip the final overwrite of free video memory\n"
            "  --help             show this text\n"
            "\n"
            "Examples:\n"
@@ -312,4 +318,5 @@ void print_eth_usage(std::ostream& out)
            "  vanity-generator eth --prefix 888 --middle DEAD --middle-at 18 --suffix 666\n"
            "  vanity-generator eth --case-sensitive --prefix AbC --suffix dEf\n"
            "  vanity-generator eth --mode mnemonic --words 24 --ask-passphrase \"*CAFE\" --output vanity.secret\n";
+    print_gpu_usage(out);
 }
