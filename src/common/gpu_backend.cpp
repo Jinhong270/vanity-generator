@@ -51,6 +51,61 @@ std::string cuda_error(GpuDecision decision, const std::string& detail)
     return message + ", or use --opencl --force to run OpenCL";
 }
 
+void print_device(std::ostream& out, int index, const GpuInfo& info, const std::string& type, const std::string& problem)
+{
+    out << "  [" << (index < 0 ? "-" : std::to_string(index)) << "] "
+        << (info.name.empty() ? "Unknown device" : info.name) << " (" << type;
+    if (info.major) {
+        out << ", sm_" << info.major << info.minor;
+    }
+    if (info.multiprocessors) {
+        out << ", " << info.multiprocessors << (info.opencl ? " compute units" : " multiprocessors");
+    }
+    if (info.memory_bytes) {
+        out << ", " << info.memory_bytes / (1024 * 1024) << " MiB";
+    }
+    if (!info.pci_bus_id.empty()) {
+        out << ", PCI " << info.pci_bus_id;
+    }
+    out << ")";
+    if (!problem.empty()) {
+        out << " - " << problem;
+    }
+    out << "\n";
+}
+
+}
+
+void print_gpu_devices(std::ostream& out)
+{
+    out << "OpenCL:\n";
+    std::string error;
+    const auto devices = opencl_devices(error, OpenClScope::All);
+    if (devices.empty()) {
+        out << "  " << error << "\n";
+    }
+    int index = 0;
+    for (const auto& device : devices) {
+        const bool selectable = device.type == "GPU" && device.problem.empty();
+        print_device(out, selectable ? index++ : -1, device.info, device.type, device.problem);
+    }
+
+    out << "\nCUDA:\n";
+#ifdef VG_WITH_CUDA
+    auto cuda = probe_cuda(0);
+    const int count = cuda.count;
+    if (count == 0) {
+        out << "  " << (cuda.problem.empty() ? "no CUDA devices found" : cuda.problem) << "\n";
+    }
+    for (int i = 0; i < count; ++i) {
+        if (i != 0) {
+            cuda = probe_cuda(i);
+        }
+        print_device(out, i, cuda.info, "GPU", cuda.problem);
+    }
+#else
+    out << "  CUDA support is not included in this build\n";
+#endif
 }
 
 std::unique_ptr<GpuBackend> open_gpu(const GpuOptions& options, GpuTask task, std::string& error)
