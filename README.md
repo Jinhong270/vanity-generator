@@ -2,7 +2,7 @@
 
 GPU-accelerated vanity generator for **OpenPGP (GnuPG) keys**, **Ethereum addresses**, **TRON addresses** and **Tor onion addresses**, with a live dashboard that shows search speed, board power, GPU voltage and energy efficiency. Command line only. Supports CUDA on NVIDIA GPUs and OpenCL on GPUs from AMD, Intel, NVIDIA and other vendors.
 
-Current version **v1.5.0**. Run `vanity-generator --version` to check your build. See [CHANGELOG.md](CHANGELOG.md) for the version history.
+Current version **v1.5.1**. Run `vanity-generator --version` to check your build. See [CHANGELOG.md](CHANGELOG.md) for the version history.
 
 The program has five sub-commands. Each one has its own help, so the options of one never get mixed up with the other:
 
@@ -70,7 +70,7 @@ In an interactive terminal the generators draw a live panel under their output i
 Example of the overview (the numbers are made up, the layout is real):
 
 ```
- vanity-generator v1.5.0 · eth · private key                              00:04:12  ● RUNNING
+ vanity-generator v1.5.1 · eth · private key                              00:04:12  ● RUNNING
  NVIDIA GeForce RTX 5090 · CUDA sm_120 · 170 SM · 32 GB · PCIe Gen5 x16 · driver 581.42
  ───────────────────────────────────────────────────────────────────────────────────────────────
  SPEED       1.84 GH/s    ▅▆▇██▇▇██▇█▇▇▇█████▇██▇██▇██  avg 1.82 GH/s · peak 1.91 GH/s
