@@ -3,6 +3,12 @@
 All notable changes to this project are listed here. The project follows [Semantic Versioning](https://semver.org/).
 `vanity-generator --version` prints the version of the binary.
 
+## Unreleased
+
+### Added
+
+- `--devices` lists all devices in separate OpenCL and CUDA groups, including devices reported by both backends.
+
 ## 1.5.0 - 2026-12-21
 
 ### Added

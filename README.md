@@ -21,6 +21,7 @@ vanity-generator eth --help      options of the Ethereum generator
 vanity-generator tron --help     options of the TRON generator
 vanity-generator onion --help    options of the onion generator
 vanity-generator monitor --help  options of the hardware monitor
+vanity-generator --devices       list all OpenCL and CUDA devices
 vanity-generator --version       print the version
 ```
 
@@ -42,6 +43,8 @@ vanity-generator monitor
 
 The Windows x64 release includes both CUDA and OpenCL. Use the same executable for `gpg`, `eth`, `tron` and `onion`, including the aliases and both mnemonic modes. The device line shows which backend is running.
 
+Run `vanity-generator --devices` to list every device reported by OpenCL and CUDA. A GPU supported by both appears in both groups. Each group has its own indices starting at 0. Use the OpenCL indices with `--opencl --device <n>`. The marker `[-]` identifies OpenCL devices that cannot be selected, including CPUs and incompatible GPUs.
+
 | Hardware and driver | Default | `--opencl` | `--opencl --force` |
 | --- | --- | --- | --- |
 | NVIDIA with working CUDA | CUDA | Stops and explains how to override CUDA | OpenCL |
@@ -56,7 +59,7 @@ vanity-generator --opencl --force onion --prefix abc --output onion-keys
 
 - `--device <n>` starts at 0. Automatic mode keeps CUDA indices first and appends non-NVIDIA OpenCL GPUs. If CUDA reports no devices, indices follow OpenCL GPU enumeration. When this build lacks a compatible CUDA kernel, the program looks for the same GPU in OpenCL.
 - `--opencl` uses OpenCL GPU indices across platforms. On a mixed system with working CUDA, add `--force` even if the OpenCL index belongs to a different vendor. `--force` alone is an error.
-- OpenCL needs a GPU driver with an OpenCL C 1.2 compiler. The driver builds the selected kernel from source embedded in the executable. The first run may take longer. CPU-only OpenCL devices are excluded.
+- OpenCL needs a GPU driver with an OpenCL C 1.2 compiler. The driver builds the selected kernel from source embedded in the executable. The first run may take longer. Only GPUs can run a search.
 - `--opencl --force` skips CUDA detection. An OpenCL GPU and all normal self-tests are still required. The program stops on a failed self-test.
 - `monitor` reads NVIDIA hardware sensors through NVML. OpenCL searches still show progress and speed without sensors. On NVIDIA, OpenCL telemetry is enabled only when the driver provides a matching PCI bus ID.
 

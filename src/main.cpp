@@ -12,6 +12,7 @@
 #include <shellapi.h>
 #endif
 
+#include "common/gpu_backend.h"
 #include "common/gpu_options.h"
 #include "common/secure.h"
 #include "common/ui_options.h"
@@ -82,6 +83,7 @@ void print_main_usage(std::ostream& out)
            "  version  print the version\n"
            "\n"
            "Options:\n"
+           "  --devices        list all OpenCL and CUDA devices and exit\n"
            "  --version, -V    print the version and exit\n";
     print_gpu_usage(out);
     out << "\n"
@@ -116,6 +118,10 @@ int run(std::vector<std::string>& args)
         return 2;
     }
     const std::string command = canonical_command(args[command_index]);
+    if (command == "--devices") {
+        print_gpu_devices(std::cout);
+        return 0;
+    }
     if (command == "version") {
         print_version(std::cout);
         return 0;

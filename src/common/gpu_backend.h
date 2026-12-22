@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <iosfwd>
 #include <memory>
 #include <string>
 #include <vector>
@@ -36,4 +37,5 @@ public:
                               std::vector<uint32_t>& hits, uint32_t& total, std::string& error) = 0;
 };
 
+void print_gpu_devices(std::ostream& out);
 std::unique_ptr<GpuBackend> open_gpu(const GpuOptions& options, GpuTask task, std::string& error);

@@ -40,9 +40,47 @@ std::string pci_bus_id(cl_device_id id)
     return text;
 }
 
+const char* device_type(cl_device_id id)
+{
+    cl_device_type type = 0;
+    if (!query(id, CL_DEVICE_TYPE, type)) {
+        return "Unknown";
+    }
+    if (type & CL_DEVICE_TYPE_GPU) {
+        return "GPU";
+    }
+    if (type & CL_DEVICE_TYPE_CPU) {
+        return "CPU";
+    }
+    if (type & CL_DEVICE_TYPE_ACCELERATOR) {
+        return "Accelerator";
+    }
+    if (type & CL_DEVICE_TYPE_CUSTOM) {
+        return "Custom";
+    }
+    return "Unknown";
 }
 
-std::vector<OpenClDevice> opencl_devices(std::string& error)
+std::string gpu_problem(const OpenClDevice& device)
+{
+    cl_bool available = 0, compiler = 0, little = 0;
+    if (!query(device.id, CL_DEVICE_AVAILABLE, available) || !available || !device.info.multiprocessors) {
+        return "OpenCL GPU " + device.info.name + " is unavailable";
+    }
+    if (!query(device.id, CL_DEVICE_ENDIAN_LITTLE, little) || !little) {
+        return "OpenCL requires a little-endian GPU";
+    }
+    const auto version = device_text(device.id, CL_DEVICE_OPENCL_C_VERSION);
+    if (!query(device.id, CL_DEVICE_COMPILER_AVAILABLE, compiler) || !compiler || version.empty() ||
+        version.starts_with("OpenCL C 1.0") || version.starts_with("OpenCL C 1.1")) {
+        return device.info.name + " needs a driver with an OpenCL C 1.2 or newer compiler";
+    }
+    return {};
+}
+
+}
+
+std::vector<OpenClDevice> opencl_devices(std::string& error, OpenClScope scope)
 {
     const auto& api = opencl_api();
     if (!api.error.empty()) {
@@ -65,48 +103,49 @@ std::vector<OpenClDevice> opencl_devices(std::string& error)
 
     std::vector<OpenClDevice> result;
     std::string failure;
+    const bool all = scope == OpenClScope::All;
+    const cl_device_type types = all ? CL_DEVICE_TYPE_ALL : CL_DEVICE_TYPE_GPU;
     for (cl_platform_id platform : platforms) {
         cl_uint size = 0;
-        cl_int rc = api.clGetDeviceIDs(platform, CL_DEVICE_TYPE_GPU, 0, nullptr, &size);
-        if (rc == CL_DEVICE_NOT_FOUND || !cl_check(rc, "GPU count", failure) || size == 0) {
+        cl_int rc = api.clGetDeviceIDs(platform, types, 0, nullptr, &size);
+        if (rc == CL_DEVICE_NOT_FOUND || !cl_check(rc, "device count", failure) || size == 0) {
             continue;
         }
         std::vector<cl_device_id> ids(size);
-        if (!cl_check(api.clGetDeviceIDs(platform, CL_DEVICE_TYPE_GPU, size, ids.data(), nullptr), "GPU enumeration", failure)) {
+        if (!cl_check(api.clGetDeviceIDs(platform, types, size, ids.data(), nullptr), "device enumeration", failure)) {
             continue;
         }
         for (cl_device_id id : ids) {
             OpenClDevice device;
             device.platform = platform;
             device.id = id;
+            if (all) {
+                device.type = device_type(id);
+            }
             device.info.opencl = true;
             device.info.name = device_text(id, CL_DEVICE_NAME);
             cl_uint vendor = 0;
             query(id, CL_DEVICE_VENDOR_ID, vendor);
             device.info.nvidia = vendor == 0x10DE || device_text(id, CL_DEVICE_VENDOR).find("NVIDIA") != std::string::npos;
             cl_uint units = 0;
-            cl_bool available = 0, compiler = 0, little = 0;
-            if (!query(id, CL_DEVICE_AVAILABLE, available) || !available || !query(id, CL_DEVICE_MAX_COMPUTE_UNITS, units) || !units) {
-                failure = "OpenCL GPU " + device.info.name + " is unavailable";
-                continue;
+            if (query(id, CL_DEVICE_MAX_COMPUTE_UNITS, units)) {
+                device.info.multiprocessors = static_cast<int>(units);
             }
-            if (!query(id, CL_DEVICE_ENDIAN_LITTLE, little) || !little) {
-                failure = "OpenCL requires a little-endian GPU";
-                continue;
+            if (device.type == "GPU") {
+                device.problem = gpu_problem(device);
+                if (!all && !device.problem.empty()) {
+                    failure = std::move(device.problem);
+                    continue;
+                }
             }
-            const auto version = device_text(id, CL_DEVICE_OPENCL_C_VERSION);
-            if (!query(id, CL_DEVICE_COMPILER_AVAILABLE, compiler) || !compiler || version.empty() ||
-                version.starts_with("OpenCL C 1.0") || version.starts_with("OpenCL C 1.1")) {
-                failure = device.info.name + " needs a driver with an OpenCL C 1.2 or newer compiler";
-                continue;
-            }
-            device.info.multiprocessors = static_cast<int>(units);
             query(id, CL_DEVICE_GLOBAL_MEM_SIZE, device.info.memory_bytes);
             device.info.pci_bus_id = pci_bus_id(id);
             result.push_back(std::move(device));
         }
     }
-    if (result.empty()) {
+    if (result.empty() && all) {
+        error = failure.empty() ? "no OpenCL devices found" : failure;
+    } else if (result.empty()) {
         error = failure.empty() ? "no OpenCL GPU found. Install your GPU vendor's OpenCL 1.2 or newer driver" : failure;
     }
     return result;
