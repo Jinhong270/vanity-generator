@@ -368,6 +368,8 @@ FodyWeavers.xsd
 *.gpg
 *.secret
 *.secret.txt
+*.keypair.json
+id.json
 *.key
 hs_ed25519_secret_key
 hs_ed25519_public_key

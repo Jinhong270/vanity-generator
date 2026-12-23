@@ -11,4 +11,5 @@ struct CudaProbe {
 };
 
 CudaProbe probe_cuda(int device);
+void cuda_scrub_device_memory();
 std::unique_ptr<GpuBackend> open_cuda(GpuTask task, GpuInfo info, bool sweep, std::string& error);

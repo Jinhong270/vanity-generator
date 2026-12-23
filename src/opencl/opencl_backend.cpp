@@ -8,6 +8,8 @@
 #include "../eth/eth_host.h"
 #include "../gpg/gpu.h"
 #include "../onion/onion_host.h"
+#include "../sol/gpu_sol.h"
+#include "../sol/sol_search.h"
 #include "../tron/tron_search.h"
 
 namespace {
@@ -140,6 +142,44 @@ public:
         return key_batch(count, batches, target, steps, error);
     }
 
+    bool prepare_sol(uint32_t count, const std::vector<uint32_t>& table, std::string& error) override
+    {
+        if ((task_ != GpuTask::SolKey && task_ != GpuTask::SolMnemonic) || input_.mem || params_.mem ||
+            !count || table.size() != kSolTableWords) {
+            error = "invalid Solana batch configuration";
+            return false;
+        }
+        if (task_ == GpuTask::SolMnemonic) {
+            const auto& words = bip39_flat_words();
+            if (!allocate(params_, sizeof(Bip39Params), error) || !upload_table(words_, words.data(), words.size(), error)) {
+                return false;
+            }
+        }
+        return allocate(input_, static_cast<size_t>(count) * 32, error) && allocate(results_, count, error) &&
+               allocate(target_, sizeof(SolTarget), error) && upload_table(table_, table.data(), table.size() * sizeof(uint32_t), error);
+    }
+
+    bool run_sol(const uint8_t* seeds, uint32_t count, const SolTarget& target,
+                 std::vector<uint8_t>& matches, std::string& error, const Bip39Params* params) override
+    {
+        const size_t bytes = static_cast<size_t>(count) * (params ? params->entropy_len : 32);
+        if ((task_ != GpuTask::SolKey && task_ != GpuTask::SolMnemonic) || !valid_sol_params(params, task_ == GpuTask::SolMnemonic) ||
+            !seeds || !count || bytes > input_.bytes || count > results_.bytes) {
+            error = "invalid Solana batch";
+            return false;
+        }
+        matches.resize(count);
+        const size_t grid[] = {count};
+        const bool ready = write(target_, &target, sizeof(target), error) && write(input_, seeds, bytes, error) &&
+                           (!params || write(params_, params, sizeof(*params), error));
+        const bool ran = ready && (params ? launch(grid, error, input_.mem, table_.mem, target_.mem, results_.mem, params_.mem, words_.mem)
+                                          : launch(grid, error, input_.mem, table_.mem, target_.mem, results_.mem));
+        const cl_int input_status = zero(input_, 0, bytes);
+        const cl_int params_status = params ? zero(params_, 0, params_.bytes) : CL_SUCCESS;
+        return ran && cl_check(input_status, "seed wipe", error) && cl_check(params_status, "parameter wipe", error) &&
+               read(matches.data(), count, error);
+    }
+
     bool prepare_mnemonic(uint32_t count, uint32_t entropy_len, std::string& error) override
     {
         if (!count || (entropy_len != 16 && entropy_len != 32)) {
@@ -216,7 +256,7 @@ private:
 
     cl_int zero(const Buffer& buffer, size_t offset, size_t bytes)
     {
-        const uint32_t value = 0;
+        const uint8_t value = 0;
         return api_.clEnqueueFillBuffer(queue_, buffer.mem, &value, sizeof(value), offset, bytes, 0, nullptr, nullptr);
     }
 

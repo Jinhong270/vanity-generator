@@ -22,6 +22,24 @@ __kernel void search(__global const uint* keys, uint first, ulong span, __consta
     }
 }
 
+#elif defined(VG_SOL_MNEMONIC)
+
+__kernel void search(__global const uchar* entropy, __global const uint* table, __constant const SolTarget* target,
+                     __global uchar* matches, __global const Bip39Params* params, __global const char* words)
+{
+    const size_t i = get_global_id(0);
+    matches[i] = sol_match_mnemonic(entropy + i * params->entropy_len, table, target, params, words);
+}
+
+#elif defined(VG_SOL)
+
+__kernel void search(__global const uchar* seeds, __global const uint* table, __constant const SolTarget* target,
+                     __global uchar* matches)
+{
+    const size_t i = get_global_id(0);
+    matches[i] = sol_match_seed(seeds + 32 * i, table, target);
+}
+
 #elif defined(VG_MNEMONIC)
 
 __kernel void search(__global const uchar* entropy, __global const EthMnemonicParams* params, __global const char* words,

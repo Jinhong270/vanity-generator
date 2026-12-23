@@ -7,7 +7,7 @@
 
 enum {
     kEthBatch = 128,
-    kEthMaxSaltBlocks = 3
+    kEthMaxSaltBlocks = kBip39MaxSaltBlocks
 };
 
 typedef struct EthTarget {

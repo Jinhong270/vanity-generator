@@ -2,12 +2,12 @@
 
 #include <cuda_runtime.h>
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
 
+#include "../common/cuda_backend.h"
 #include "eth_host.h"
 #include "eth_search.h"
 
@@ -16,9 +16,6 @@ namespace {
 constexpr int kKeyBlock = 128;
 constexpr int kMnemonicBlock = 128;
 constexpr uint32_t kMaxMnemonicHits = 256;
-constexpr size_t kScrubChunk = static_cast<size_t>(256) << 20;
-constexpr size_t kScrubMinChunk = static_cast<size_t>(16) << 20;
-constexpr size_t kScrubReserve = static_cast<size_t>(512) << 20;
 
 static_assert(sizeof(Aff) == 64, "unexpected affine point size");
 
@@ -212,55 +209,6 @@ void release_buffer(void* pointer, size_t bytes)
     }
 }
 
-void scrub_device_memory()
-{
-    int device = 0;
-    if (cudaGetDevice(&device) != cudaSuccess) {
-        cudaGetLastError();
-        return;
-    }
-    cudaDeviceReset();
-    cudaGetLastError();
-    if (cudaSetDevice(device) != cudaSuccess) {
-        cudaGetLastError();
-        return;
-    }
-    size_t free_bytes = 0;
-    size_t total_bytes = 0;
-    if (cudaMemGetInfo(&free_bytes, &total_bytes) != cudaSuccess) {
-        cudaGetLastError();
-        return;
-    }
-    const size_t reserve = std::max<size_t>(kScrubReserve, total_bytes / 10);
-    size_t remaining = free_bytes > reserve ? free_bytes - reserve : 0;
-    size_t chunk = kScrubChunk;
-    std::vector<void*> blocks;
-    while (remaining >= kScrubMinChunk) {
-        if (chunk > remaining) {
-            chunk = remaining;
-        }
-        void* pointer = nullptr;
-        if (cudaMalloc(&pointer, chunk) != cudaSuccess) {
-            cudaGetLastError();
-            chunk /= 2;
-            if (chunk < kScrubMinChunk) {
-                break;
-            }
-            continue;
-        }
-        cudaMemset(pointer, 0, chunk);
-        blocks.push_back(pointer);
-        remaining -= chunk;
-    }
-    cudaDeviceSynchronize();
-    for (void* pointer : blocks) {
-        cudaFree(pointer);
-    }
-    cudaGetLastError();
-    cudaDeviceReset();
-    cudaGetLastError();
-}
-
 }
 
 void gpu_eth_shutdown(bool sweep_video_memory)
@@ -285,7 +233,7 @@ void gpu_eth_shutdown(bool sweep_video_memory)
     g_words_bytes = 0;
     g_hits_bytes = 0;
     if (g_mnemonic_used && sweep_video_memory) {
-        scrub_device_memory();
+        cuda_scrub_device_memory();
     }
     g_mnemonic_used = false;
     cudaGetLastError();

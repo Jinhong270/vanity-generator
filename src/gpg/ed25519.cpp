@@ -280,6 +280,28 @@ void ed25519_warm_up()
     base_table();
 }
 
+std::vector<uint32_t> ed25519_cached_base_table()
+{
+    std::vector<uint32_t> words;
+    words.reserve(64 * 16 * 32);
+    for (const auto& row : base_table().entry) {
+        for (const Point& p : row) {
+            Fe cached[4];
+            fe_sub(cached[0], p.y, p.x);
+            fe_add(cached[1], p.y, p.x);
+            fe_mul(cached[2], p.t, kD2);
+            fe_add(cached[3], p.z, p.z);
+            for (const Fe& coordinate : cached) {
+                uint8_t packed[32];
+                fe_pack(packed, coordinate);
+                const U256 limbs = load_le(packed);
+                words.insert(words.end(), limbs.begin(), limbs.end());
+            }
+        }
+    }
+    return words;
+}
+
 Ed25519Public ed25519_derive_public(const Ed25519Seed& seed)
 {
     Sha512Digest h = sha512(seed.data(), seed.size());

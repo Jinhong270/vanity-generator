@@ -14,6 +14,9 @@
     <Filter Include="CUDA Files\gpg">
       <UniqueIdentifier>{2551474E-4CDF-5186-9A28-41454EE54648}</UniqueIdentifier>
     </Filter>
+    <Filter Include="CUDA Files\sol">
+      <UniqueIdentifier>{B7B3C785-6C98-418C-8D77-408149C2D56D}</UniqueIdentifier>
+    </Filter>
     <Filter Include="CUDA Files\onion">
       <UniqueIdentifier>{4938B6F3-EA5A-5532-B8EF-453D645B7759}</UniqueIdentifier>
     </Filter>
@@ -32,6 +35,9 @@
     </Filter>
     <Filter Include="Header Files\monitor">
       <UniqueIdentifier>{340BB62E-DD94-5856-BB3C-4D503798A62B}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Header Files\sol">
+      <UniqueIdentifier>{FAE20C6E-3826-409F-8A67-147EE042EDE2}</UniqueIdentifier>
     </Filter>
     <Filter Include="Header Files\onion">
       <UniqueIdentifier>{B9143FE9-9BDF-5587-8987-DB917FE26337}</UniqueIdentifier>
@@ -55,6 +61,9 @@
     <Filter Include="Source Files\monitor">
       <UniqueIdentifier>{B44CF944-0D9D-54BC-9729-77D65B274B95}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source Files\sol">
+      <UniqueIdentifier>{7EF5DCF1-FAC3-403D-8D19-4A32DD833A66}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Source Files\onion">
       <UniqueIdentifier>{CE682382-AC15-5CCB-977D-C401001A30B5}</UniqueIdentifier>
     </Filter>
@@ -74,6 +83,9 @@
   <ItemGroup>
     <ClCompile Include="src\main.cpp">
       <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\common\bip39.cpp">
+      <Filter>Source Files\common</Filter>
     </ClCompile>
     <ClCompile Include="src\common\console.cpp">
       <Filter>Source Files\common</Filter>
@@ -159,6 +171,18 @@
     <ClCompile Include="src\tron\tron_selftest.cpp">
       <Filter>Source Files\tron</Filter>
     </ClCompile>
+    <ClCompile Include="src\sol\sol_cli.cpp">
+      <Filter>Source Files\sol</Filter>
+    </ClCompile>
+    <ClCompile Include="src\sol\sol_host.cpp">
+      <Filter>Source Files\sol</Filter>
+    </ClCompile>
+    <ClCompile Include="src\sol\sol_main.cpp">
+      <Filter>Source Files\sol</Filter>
+    </ClCompile>
+    <ClCompile Include="src\sol\sol_selftest.cpp">
+      <Filter>Source Files\sol</Filter>
+    </ClCompile>
     <ClCompile Include="src\onion\onion_cli.cpp">
       <Filter>Source Files\onion</Filter>
     </ClCompile>
@@ -176,6 +200,12 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="src\common\base58.h">
+      <Filter>Header Files\common</Filter>
+    </ClInclude>
+    <ClInclude Include="src\common\bip39.h">
+      <Filter>Header Files\common</Filter>
+    </ClInclude>
     <ClInclude Include="src\common\console.h">
       <Filter>Header Files\common</Filter>
     </ClInclude>
@@ -305,6 +335,24 @@
     <ClInclude Include="src\tron\tron_selftest.h">
       <Filter>Header Files\tron</Filter>
     </ClInclude>
+    <ClInclude Include="src\sol\gpu_sol.h">
+      <Filter>Header Files\sol</Filter>
+    </ClInclude>
+    <ClInclude Include="src\sol\sol_cli.h">
+      <Filter>Header Files\sol</Filter>
+    </ClInclude>
+    <ClInclude Include="src\sol\sol_host.h">
+      <Filter>Header Files\sol</Filter>
+    </ClInclude>
+    <ClInclude Include="src\sol\sol_main.h">
+      <Filter>Header Files\sol</Filter>
+    </ClInclude>
+    <ClInclude Include="src\sol\sol_search.h">
+      <Filter>Header Files\sol</Filter>
+    </ClInclude>
+    <ClInclude Include="src\sol\sol_selftest.h">
+      <Filter>Header Files\sol</Filter>
+    </ClInclude>
     <ClInclude Include="src\onion\fe25519.h">
       <Filter>Header Files\onion</Filter>
     </ClInclude>
@@ -339,6 +387,9 @@
     </CudaCompile>
     <CudaCompile Include="src\eth\gpu_eth.cu">
       <Filter>CUDA Files\eth</Filter>
+    </CudaCompile>
+    <CudaCompile Include="src\sol\gpu_sol.cu">
+      <Filter>CUDA Files\sol</Filter>
     </CudaCompile>
     <CudaCompile Include="src\onion\gpu_onion.cu">
       <Filter>CUDA Files\onion</Filter>

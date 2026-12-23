@@ -12,12 +12,8 @@
 
 using EthAddress = Sha1Digest;
 
-constexpr size_t kEthMaxPassphrase = 255;
-
 const Aff* secp256k1_base_table();
 const std::vector<uint32_t>& eth_multiples_table();
-const std::vector<char>& bip39_flat_words();
-bool bip39_words_ok(std::string& error);
 
 bool eth_key_valid(const uint8_t key[32]);
 void eth_random_key(uint8_t key[32]);

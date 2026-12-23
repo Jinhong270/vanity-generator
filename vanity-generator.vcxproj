@@ -110,12 +110,14 @@
       <AdditionalOptions>-Xcompiler=/utf-8 %(AdditionalOptions)</AdditionalOptions>
     </CudaCompile>
     <Link>
+      <StackReserveSize>8388608</StackReserveSize>
       <AdditionalOptions>/PDBALTPATH:$(TargetName).pdb %(AdditionalOptions)</AdditionalOptions>
       <AdditionalDependencies Condition="'$(EnableCuda)' == 'true'">cudart_static.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="src\main.cpp" />
+    <ClCompile Include="src\common\bip39.cpp" />
     <ClCompile Include="src\common\console.cpp" />
     <ClCompile Include="src\common\format.cpp" />
     <ClCompile Include="src\common\gpu_backend.cpp" />
@@ -144,6 +146,10 @@
     <ClCompile Include="src\tron\tron_host.cpp" />
     <ClCompile Include="src\tron\tron_main.cpp" />
     <ClCompile Include="src\tron\tron_selftest.cpp" />
+    <ClCompile Include="src\sol\sol_cli.cpp" />
+    <ClCompile Include="src\sol\sol_host.cpp" />
+    <ClCompile Include="src\sol\sol_main.cpp" />
+    <ClCompile Include="src\sol\sol_selftest.cpp" />
     <ClCompile Include="src\onion\onion_cli.cpp" />
     <ClCompile Include="src\onion\onion_host.cpp" />
     <ClCompile Include="src\onion\onion_main.cpp" />
@@ -151,6 +157,8 @@
     <ClCompile Include="src\monitor\monitor_main.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="src\common\base58.h" />
+    <ClInclude Include="src\common\bip39.h" />
     <ClInclude Include="src\common\console.h" />
     <ClInclude Include="src\common\format.h" />
     <ClInclude Include="src\common\gpu_info.h" />
@@ -194,6 +202,12 @@
     <ClInclude Include="src\tron\tron_main.h" />
     <ClInclude Include="src\tron\tron_search.h" />
     <ClInclude Include="src\tron\tron_selftest.h" />
+    <ClInclude Include="src\sol\gpu_sol.h" />
+    <ClInclude Include="src\sol\sol_cli.h" />
+    <ClInclude Include="src\sol\sol_host.h" />
+    <ClInclude Include="src\sol\sol_main.h" />
+    <ClInclude Include="src\sol\sol_search.h" />
+    <ClInclude Include="src\sol\sol_selftest.h" />
     <ClInclude Include="src\onion\fe25519.h" />
     <ClInclude Include="src\onion\gpu_onion.h" />
     <ClInclude Include="src\onion\onion_cli.h" />
@@ -207,6 +221,7 @@
     <CudaCompile Include="src\common\cuda_backend.cu" />
     <CudaCompile Include="src\gpg\gpu.cu" />
     <CudaCompile Include="src\eth\gpu_eth.cu" />
+    <CudaCompile Include="src\sol\gpu_sol.cu" />
     <CudaCompile Include="src\onion\gpu_onion.cu" />
   </ItemGroup>
   <ItemGroup>

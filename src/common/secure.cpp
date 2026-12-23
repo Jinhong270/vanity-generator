@@ -277,7 +277,7 @@ bool secure_random_self_check()
 
 #if defined(_WIN32)
 
-bool append_private_file(const std::string& path_utf8, const char* content, size_t size, std::string& error)
+static bool write_private_file(const std::string& path_utf8, const char* content, size_t size, bool exclusive, std::string& error)
 {
     const int wide_size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path_utf8.c_str(), -1, nullptr, 0);
     if (wide_size <= 0) {
@@ -294,21 +294,22 @@ bool append_private_file(const std::string& path_utf8, const char* content, size
         attributes.nLength = sizeof(attributes);
         attributes.lpSecurityDescriptor = descriptor;
         attributes.bInheritHandle = FALSE;
-        file = CreateFileW(wide.c_str(), FILE_APPEND_DATA, 0, &attributes, OPEN_ALWAYS, FILE_ATTRIBUTE_NOT_CONTENT_INDEXED, nullptr);
+        file = CreateFileW(wide.c_str(), FILE_APPEND_DATA, 0, &attributes, exclusive ? CREATE_NEW : OPEN_ALWAYS,
+                           FILE_ATTRIBUTE_NOT_CONTENT_INDEXED, nullptr);
         LocalFree(descriptor);
     }
-    if (file == INVALID_HANDLE_VALUE) {
+    if (file == INVALID_HANDLE_VALUE && !exclusive) {
         file = CreateFileW(wide.c_str(), FILE_APPEND_DATA, 0, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NOT_CONTENT_INDEXED, nullptr);
     }
     if (file == INVALID_HANDLE_VALUE) {
-        error = "cannot open the output file for writing";
+        error = exclusive ? "cannot create a new keypair file (choose an unused path)" : "cannot open the output file for writing";
         return false;
     }
     size_t total = 0;
     while (total < size) {
         DWORD written = 0;
         const DWORD chunk = static_cast<DWORD>(std::min<size_t>(size - total, 1u << 20));
-        if (!WriteFile(file, content + total, chunk, &written, nullptr)) {
+        if (!WriteFile(file, content + total, chunk, &written, nullptr) || written == 0) {
             CloseHandle(file);
             error = "cannot write to the output file";
             return false;
@@ -367,11 +368,11 @@ bool create_private_directory(const std::string& path_utf8, bool must_be_new, st
 
 #else
 
-bool append_private_file(const std::string& path_utf8, const char* content, size_t size, std::string& error)
+static bool write_private_file(const std::string& path_utf8, const char* content, size_t size, bool exclusive, std::string& error)
 {
-    const int fd = open(path_utf8.c_str(), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
+    const int fd = open(path_utf8.c_str(), O_WRONLY | O_CREAT | (exclusive ? O_EXCL : O_APPEND) | O_CLOEXEC, 0600);
     if (fd < 0) {
-        error = "cannot open the output file for writing";
+        error = exclusive ? "cannot create a new keypair file (choose an unused path)" : "cannot open the output file for writing";
         return false;
     }
     size_t total = 0;
@@ -421,3 +422,13 @@ bool create_private_directory(const std::string& path_utf8, bool must_be_new, st
 }
 
 #endif
+
+bool append_private_file(const std::string& path_utf8, const char* content, size_t size, std::string& error)
+{
+    return write_private_file(path_utf8, content, size, false, error);
+}
+
+bool create_private_file(const std::string& path_utf8, const char* content, size_t size, std::string& error)
+{
+    return write_private_file(path_utf8, content, size, true, error);
+}

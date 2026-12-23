@@ -24,6 +24,8 @@
 #include "monitor/monitor_main.h"
 #include "onion/onion_cli.h"
 #include "onion/onion_main.h"
+#include "sol/sol_cli.h"
+#include "sol/sol_main.h"
 #include "tron/tron_cli.h"
 #include "tron/tron_main.h"
 
@@ -77,6 +79,7 @@ void print_main_usage(std::ostream& out)
            "  gpg      OpenPGP (GnuPG) Ed25519 key with a vanity fingerprint\n"
            "  eth      Ethereum address with a vanity prefix, middle and/or suffix (alias: ethereum)\n"
            "  tron     TRON (TRX) address with a vanity prefix, middle and/or suffix\n"
+           "  sol      Solana address with an optional vanity pattern (alias: solana)\n"
            "  onion    Tor v3 onion address with a vanity prefix, middle and/or suffix (alias: tor)\n"
            "  monitor  live GPU hardware view: board power, voltage, temperature, clocks\n"
            "  help     show the help of a command, for example: vanity-generator help eth\n"
@@ -94,6 +97,9 @@ std::string canonical_command(const std::string& name)
 {
     if (name == "ethereum") {
         return "eth";
+    }
+    if (name == "solana") {
+        return "sol";
     }
     if (name == "tor") {
         return "onion";
@@ -141,6 +147,9 @@ int run(std::vector<std::string>& args)
         } else if (topic == "tron") {
             print_tron_usage(std::cout);
             print_ui_usage(std::cout);
+        } else if (topic == "sol") {
+            print_sol_usage(std::cout);
+            print_ui_usage(std::cout);
         } else if (topic == "onion") {
             print_onion_usage(std::cout);
             print_ui_usage(std::cout);
@@ -164,7 +173,7 @@ int run(std::vector<std::string>& args)
         secure_clear(args[i]);
     }
     int result = 2;
-    if (command == "gpg" || command == "eth" || command == "tron" || command == "onion" || command == "monitor") {
+    if (command == "gpg" || command == "eth" || command == "tron" || command == "sol" || command == "onion" || command == "monitor") {
         std::string error;
         if (!extract_ui_options(sub, global_ui_options(), error)) {
             std::cerr << "error: " << error << "\n";
@@ -174,6 +183,8 @@ int run(std::vector<std::string>& args)
             result = eth_main(sub);
         } else if (command == "tron") {
             result = tron_main(sub);
+        } else if (command == "sol") {
+            result = sol_main(sub);
         } else if (command == "onion") {
             result = onion_main(sub);
         } else {
