@@ -15,6 +15,7 @@ void* secure_alloc(size_t size);
 void secure_free(void* pointer, size_t size);
 bool secure_memory_locked();
 bool append_private_file(const std::string& path_utf8, const char* content, size_t size, std::string& error);
+bool create_private_file(const std::string& path_utf8, const char* content, size_t size, std::string& error);
 bool create_private_directory(const std::string& path_utf8, bool must_be_new, std::string& error);
 
 template <typename String>

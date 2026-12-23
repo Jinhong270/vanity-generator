@@ -2,7 +2,6 @@
 
 #include <cstring>
 
-#include "bip39_words.h"
 #include "../common/secure.h"
 
 namespace {
@@ -100,50 +99,6 @@ const Aff* secp256k1_base_table()
 const std::vector<uint32_t>& eth_multiples_table()
 {
     return tables().multiples;
-}
-
-const std::vector<char>& bip39_flat_words()
-{
-    static const std::vector<char> table = [] {
-        std::vector<char> result(static_cast<size_t>(kWordCount) * kWordSlot, 0);
-        uint32_t index = 0;
-        size_t column = 0;
-        for (const char* p = bip39_word_blob(); *p != '\0'; ++p) {
-            if (*p == '\n') {
-                ++index;
-                column = 0;
-                continue;
-            }
-            if (index < kWordCount && column < kWordSlot) {
-                result[static_cast<size_t>(index) * kWordSlot + column] = *p;
-                ++column;
-            }
-        }
-        return result;
-    }();
-    return table;
-}
-
-bool bip39_words_ok(std::string& error)
-{
-    const char* blob = bip39_word_blob();
-    const size_t size = std::strlen(blob);
-    uint32_t lines = 0;
-    for (size_t i = 0; i < size; ++i) {
-        if (blob[i] == '\n') {
-            ++lines;
-        }
-    }
-    if (lines != kWordCount) {
-        error = "the embedded BIP39 word list does not contain 2048 words";
-        return false;
-    }
-    const Sha256Digest digest = sha256(reinterpret_cast<const uint8_t*>(blob), size);
-    if (eth_hex_lower(digest.data(), digest.size()) != "2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda") {
-        error = "the embedded BIP39 word list does not match the official list";
-        return false;
-    }
-    return true;
 }
 
 bool eth_key_valid(const uint8_t key[32])
@@ -345,57 +300,15 @@ bool eth_address_matches(const Pattern& pattern, const EthTarget& target, const 
 bool eth_make_mnemonic_params(uint32_t words, const char* passphrase, size_t passphrase_size, const EthTarget& target,
                               EthMnemonicParams& params, std::string& error)
 {
-    if (words != 12 && words != 24) {
-        error = "the mnemonic length must be 12 or 24 words";
+    Bip39Params bip39{};
+    if (!bip39_make_params(words, passphrase, passphrase_size, bip39, error)) {
         return false;
     }
-    if (passphrase_size > kEthMaxPassphrase) {
-        error = "the passphrase must not be longer than " + std::to_string(kEthMaxPassphrase) + " characters";
-        return false;
-    }
-    for (size_t i = 0; i < passphrase_size; ++i) {
-        const unsigned char c = static_cast<unsigned char>(passphrase[i]);
-        if (c < 0x20 || c > 0x7E) {
-            error = "the passphrase may only contain printable ASCII characters (other text would need Unicode NFKD normalization, which is not implemented, and could give a different wallet in other software)";
-            return false;
-        }
-    }
-    params = EthMnemonicParams{};
-    params.entropy_len = words == 12 ? 16u : 32u;
+    params.entropy_len = bip39.entropy_len;
+    params.salt_blocks = bip39.salt_blocks;
+    std::memcpy(params.salt, bip39.salt, sizeof(bip39.salt));
     params.target = target;
-    SecureBytes message;
-    message.reserve(512);
-    const std::string label = "mnemonic";
-    message.insert(message.end(), label.begin(), label.end());
-    message.insert(message.end(), passphrase, passphrase + passphrase_size);
-    message.push_back(0);
-    message.push_back(0);
-    message.push_back(0);
-    message.push_back(1);
-    const uint64_t total_bits = (128ull + message.size()) * 8ull;
-    message.push_back(0x80);
-    while ((message.size() + 16) % 128 != 0) {
-        message.push_back(0);
-    }
-    for (int i = 0; i < 8; ++i) {
-        message.push_back(0);
-    }
-    for (int i = 7; i >= 0; --i) {
-        message.push_back(static_cast<uint8_t>(total_bits >> (8 * i)));
-    }
-    params.salt_blocks = static_cast<uint32_t>(message.size() / 128);
-    if (params.salt_blocks > kEthMaxSaltBlocks) {
-        error = "the passphrase is too long";
-        secure_wipe(&params, sizeof(params));
-        return false;
-    }
-    for (uint32_t b = 0; b < params.salt_blocks; ++b) {
-        for (int i = 0; i < 16; ++i) {
-            params.salt[b][i] = sha_load_be64(&message[static_cast<size_t>(b) * 128 + static_cast<size_t>(8 * i)]);
-        }
-    }
-    secure_wipe(message.data(), message.size());
-    secure_scrub_stack();
+    secure_wipe(&bip39, sizeof(bip39));
     return true;
 }
 

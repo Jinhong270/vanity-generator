@@ -167,7 +167,7 @@ bool extract_ui_options(std::vector<std::string>& args, UiOptions& options, std:
 void print_ui_usage(std::ostream& out)
 {
     out << "\n"
-           "Display options (gpg, eth, tron, onion and monitor):\n"
+           "Display options (gpg, eth, tron, sol, onion and monitor):\n"
            "  --ui <mode>        auto (default), dashboard or plain\n"
            "  --refresh <ms>     screen refresh interval, 100 to 5000, default 250\n"
            "  --no-color         disable colors (the NO_COLOR variable is honoured as well)\n"

@@ -3,6 +3,19 @@
 All notable changes to this project are listed here. The project follows [Semantic Versioning](https://semver.org/).
 `vanity-generator --version` prints the version of the binary.
 
+## 1.6.0 - 2026-12-22
+
+### Added
+
+- [Solana](SOLANA.md) address generation with `sol` and `solana` on CUDA and OpenCL. Generate a random keypair or match a prefix, middle, suffix or wildcard pattern against the full Base58 address.
+- [Mnemonic mode](SOLANA.md#recovery-phrases) supports 12 or 24 English BIP39 words, an optional passphrase and SLIP-0010 derivation at `m/44'/501'/0'/0'`. Key mode remains the default.
+- `--keypair` creates a Solana CLI JSON file. `--output` appends Base58 keypairs and any recovery phrases. Mnemonic mode can export both formats for the same match. Use `--hide-secret` to keep secrets out of the console.
+- CPU and GPU startup checks, per-result CPU verification, an offline [Solana verifier](tools/verify_solana.py) for recovery phrases, keypairs and addresses, and [end-to-end tests](tests/solana.py).
+
+### Changed
+
+- The Windows executable reserves 8 MiB of stack space to handle first-time OpenCL kernel compilation.
+
 ## 1.5.1 - 2026-12-21
 
 ### Added

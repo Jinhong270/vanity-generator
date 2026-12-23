@@ -5,38 +5,19 @@
 #include <cstring>
 #include <vector>
 
+#include "../common/base58.h"
 #include "../common/hash.h"
+
+using base58::digit_mask;
+using base58::digit_of;
+using base58::kAlphabet;
+using base58::kAnyDigit;
+using base58::kBase;
+using base58::matching_count;
 
 namespace {
 
-constexpr char kAlphabet[] = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-constexpr uint32_t kBase = 58;
-constexpr uint64_t kAnyDigit = (1ull << kBase) - 1;
-
 using Wide = std::array<uint32_t, 7>;
-
-int digit_of(char c)
-{
-    const char* found = c != '\0' ? std::strchr(kAlphabet, c) : nullptr;
-    return found != nullptr ? static_cast<int>(found - kAlphabet) : -1;
-}
-
-uint64_t digit_mask(char c, bool ignore_case)
-{
-    uint64_t mask = 0;
-    const int exact = digit_of(c);
-    if (exact >= 0) {
-        mask |= 1ull << exact;
-    }
-    if (ignore_case) {
-        const unsigned char u = static_cast<unsigned char>(c);
-        const int other = digit_of(static_cast<char>(std::islower(u) ? std::toupper(u) : std::tolower(u)));
-        if (other >= 0) {
-            mask |= 1ull << other;
-        }
-    }
-    return mask;
-}
 
 std::string character_error(const char* field, size_t index, char c)
 {
@@ -51,31 +32,6 @@ std::string character_error(const char* field, size_t index, char c)
         message += std::string(" ('") + c + "')";
     }
     return message + " is invalid. Use Base58 letters and digits (no 0, O, I or l)";
-}
-
-std::string base58_encode(const uint8_t* data, size_t size)
-{
-    std::vector<uint32_t> digits;
-    for (size_t i = 0; i < size; ++i) {
-        uint32_t carry = data[i];
-        for (uint32_t& digit : digits) {
-            carry += digit * 256u;
-            digit = carry % kBase;
-            carry /= kBase;
-        }
-        while (carry != 0) {
-            digits.push_back(carry % kBase);
-            carry /= kBase;
-        }
-    }
-    std::string out;
-    for (size_t i = 0; i < size && data[i] == 0; ++i) {
-        out.push_back(kAlphabet[0]);
-    }
-    for (auto it = digits.rbegin(); it != digits.rend(); ++it) {
-        out.push_back(kAlphabet[*it]);
-    }
-    return out;
 }
 
 Wide value_of(const std::string& text)
@@ -134,29 +90,6 @@ void build_ranges(const std::string& text, TronTarget& target)
     }
 }
 
-double matching_share(const uint64_t* allowed, const std::string& low, const std::string& high)
-{
-    double share[2][2] = {{1.0, 1.0}, {1.0, 1.0}};
-    for (int i = kTronLength - 1; i >= 0; --i) {
-        double next[2][2];
-        for (int at_low = 0; at_low < 2; ++at_low) {
-            for (int at_high = 0; at_high < 2; ++at_high) {
-                const int from = at_low != 0 ? digit_of(low[i]) : 0;
-                const int to = at_high != 0 ? digit_of(high[i]) : static_cast<int>(kBase) - 1;
-                double sum = 0.0;
-                for (int d = from; d <= to; ++d) {
-                    if (((allowed[i] >> d) & 1ull) != 0ull) {
-                        sum += share[at_low != 0 && d == from][at_high != 0 && d == to];
-                    }
-                }
-                next[at_low][at_high] = sum / static_cast<double>(kBase);
-            }
-        }
-        std::memcpy(share, next, sizeof(share));
-    }
-    return share[1][1];
-}
-
 }
 
 std::string tron_address_text(const EthAddress& address)
@@ -167,7 +100,7 @@ std::string tron_address_text(const EthAddress& address)
     const Sha256Digest first = sha256(data.data(), 21);
     const Sha256Digest second = sha256(first.data(), first.size());
     std::memcpy(data.data() + 21, second.data(), 4);
-    return base58_encode(data.data(), data.size());
+    return base58::encode(data);
 }
 
 bool validate_tron_part(const std::string& text, const char* option, bool ignore_case, std::string& error)
@@ -255,8 +188,8 @@ bool parse_tron_pattern(const std::string& input, bool ignore_case, TronPattern&
     const std::string high = tron_address_text(highest);
     std::array<uint64_t, kTronLength> anything;
     anything.fill(kAnyDigit);
-    const double share = matching_share(target.allowed, low, high);
-    if (share <= 0.0) {
+    const double matches = matching_count(target.allowed, low, high);
+    if (matches <= 0.0) {
         const int first = digit_of(low[1]);
         const int last = digit_of(high[1]);
         const std::string allowed(kAlphabet + first, kAlphabet + last + 1);
@@ -273,7 +206,7 @@ bool parse_tron_pattern(const std::string& input, bool ignore_case, TronPattern&
         }
         return false;
     }
-    out.expected_work = matching_share(anything.data(), low, high) / share;
+    out.expected_work = matching_count(anything.data(), low, high) / matches;
     build_ranges(text, target);
     return true;
 }

@@ -15,8 +15,10 @@ struct EthTarget;
 struct EthMnemonicParams;
 struct TronTarget;
 struct OnionTarget;
+struct SolTarget;
+struct Bip39Params;
 
-enum class GpuTask { Gpg, EthKey, TronKey, Onion, EthMnemonic, TronMnemonic };
+enum class GpuTask { Gpg, EthKey, TronKey, Onion, EthMnemonic, TronMnemonic, SolKey, SolMnemonic };
 
 class GpuBackend {
 public:
@@ -31,6 +33,10 @@ public:
     virtual bool run_keys(uint32_t count, uint32_t batches, const EthTarget& target, std::vector<uint32_t>& steps, std::string& error) = 0;
     virtual bool run_keys(uint32_t count, uint32_t batches, const TronTarget& target, std::vector<uint32_t>& steps, std::string& error) = 0;
     virtual bool run_keys(uint32_t count, uint32_t batches, const OnionTarget& target, std::vector<uint32_t>& steps, std::string& error) = 0;
+
+    virtual bool prepare_sol(uint32_t count, const std::vector<uint32_t>& table, std::string& error) = 0;
+    virtual bool run_sol(const uint8_t* seeds, uint32_t count, const SolTarget& target,
+                         std::vector<uint8_t>& matches, std::string& error, const Bip39Params* params = nullptr) = 0;
 
     virtual bool prepare_mnemonic(uint32_t count, uint32_t entropy_len, std::string& error) = 0;
     virtual bool run_mnemonic(const uint8_t* entropy, uint32_t count, const EthMnemonicParams& params, const TronTarget* tron,

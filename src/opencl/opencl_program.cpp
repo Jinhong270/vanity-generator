@@ -24,16 +24,25 @@ bool append_source(std::string& source, const std::string& label, std::string& e
 bool search_source(GpuTask task, std::string& source, std::string& error)
 {
     source = "#define VG_MAX_HITS " + std::to_string(kOpenClMaxHits) + "\n";
-    std::vector<const char*> parts{"VG_COMMON", "VG_SHA1"};
+    std::vector<const char*> parts{"VG_COMMON"};
     if (task == GpuTask::Gpg) {
         source += "#define VG_GPG 1\n";
+        parts.push_back("VG_SHA1");
+    } else if (task == GpuTask::SolKey || task == GpuTask::SolMnemonic) {
+        source += "#define VG_SOL 1\n";
+        parts.push_back("VG_SHA2");
+        if (task == GpuTask::SolMnemonic) {
+            source += "#define VG_SOL_MNEMONIC 1\n";
+            parts.push_back("VG_BIP39");
+        }
+        parts.insert(parts.end(), {"VG_FE25519", "VG_SOL"});
     } else {
-        parts.insert(parts.end(), {"VG_SECP", "VG_KECCAK"});
+        parts.insert(parts.end(), {"VG_SHA1", "VG_SECP", "VG_KECCAK"});
         if (task == GpuTask::Onion) {
             source += "#define VG_ONION 1\n";
             parts.insert(parts.end(), {"VG_FE25519", "VG_ONION"});
         } else {
-            parts.insert(parts.end(), {"VG_SHA2", "VG_MNEMONIC", "VG_ETH"});
+            parts.insert(parts.end(), {"VG_SHA2", "VG_BIP39", "VG_MNEMONIC", "VG_ETH"});
             if (task == GpuTask::TronKey || task == GpuTask::TronMnemonic) {
                 source += "#define VG_TRON 1\n";
                 parts.push_back("VG_TRON");

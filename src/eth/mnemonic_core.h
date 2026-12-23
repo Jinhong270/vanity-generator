@@ -3,50 +3,8 @@
 
 #include "keccak.h"
 #include "secp256k1.h"
-#include "sha2.h"
+#include "../common/bip39.h"
 #endif
-
-enum {
-    kMnemonicMaxBytes = 215,
-    kWordSlot = 8,
-    kWordCount = 2048
-};
-
-VG_HOST_DEVICE uint32_t mnemonic_build(const uint8_t* entropy, uint32_t entropy_len, VG_GLOBAL const char* table, uint8_t* out)
-{
-    uint8_t digest[32];
-    sha256_oneblock(entropy, entropy_len, digest);
-    uint8_t bits[33];
-    for (uint32_t i = 0; i < entropy_len; ++i) {
-        bits[i] = entropy[i];
-    }
-    bits[entropy_len] = digest[0];
-    const uint32_t words = entropy_len * 3u / 4u;
-    uint32_t pos = 0;
-    for (uint32_t w = 0; w < words; ++w) {
-        uint32_t index = 0;
-        for (uint32_t b = 0; b < 11u; ++b) {
-            const uint32_t bit = w * 11u + b;
-            index = (index << 1) | ((bits[bit >> 3] >> (7u - (bit & 7u))) & 1u);
-        }
-        VG_GLOBAL const char* word = table + index * kWordSlot;
-        if (w != 0) {
-            out[pos++] = 0x20;
-        }
-        for (uint32_t c = 0; c < kWordSlot && word[c] != 0; ++c) {
-            out[pos++] = (uint8_t)(word[c]);
-        }
-    }
-    return pos;
-}
-
-VG_HOST_DEVICE void be32_put(uint8_t* p, uint32_t v)
-{
-    p[0] = (uint8_t)(v >> 24);
-    p[1] = (uint8_t)(v >> 16);
-    p[2] = (uint8_t)(v >> 8);
-    p[3] = (uint8_t)(v);
-}
 
 VG_HOST_DEVICE bool bip32_master(const uint64_t seed[8], Sc* key, uint8_t chain[32])
 {

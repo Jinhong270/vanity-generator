@@ -1,16 +1,17 @@
 # vanity-generator
 
-GPU-accelerated vanity generator for **OpenPGP (GnuPG) keys**, **Ethereum addresses**, **TRON addresses** and **Tor onion addresses**, with a live dashboard that shows search speed, board power, GPU voltage and energy efficiency. Command line only. Supports CUDA on NVIDIA GPUs and OpenCL on GPUs from AMD, Intel, NVIDIA and other vendors.
+GPU-accelerated vanity generator for **OpenPGP (GnuPG) keys**, **Ethereum addresses**, **TRON addresses**, **Solana addresses** and **Tor onion addresses**, with a live dashboard that shows search speed, board power, GPU voltage and energy efficiency. Command line only. Supports CUDA on NVIDIA GPUs and OpenCL on GPUs from AMD, Intel, NVIDIA and other vendors.
 
-Current version **v1.5.1**. Run `vanity-generator --version` to check your build. See [CHANGELOG.md](CHANGELOG.md) for the version history.
+Current version **v1.6.0**. Run `vanity-generator --version` to check your build. See [CHANGELOG.md](CHANGELOG.md) for the version history.
 
-The program has five sub-commands. Each one has its own help, so the options of one never get mixed up with the other:
+Each of the six commands has its own help.
 
 | Command | What it does |
 | --- | --- |
 | `vanity-generator gpg` | Generates an Ed25519 OpenPGP key (GnuPG compatible) whose fingerprint starts and/or ends with the digits you choose |
 | `vanity-generator eth` or `ethereum` | Generates an Ethereum address with the digits you choose at the start, in the middle and/or at the end, from a private key or from a BIP39 recovery phrase. See [ETHEREUM.md](ETHEREUM.md) |
 | `vanity-generator tron` | Generates a TRON address with the characters you choose at the start, in the middle and/or at the end, from a private key or from a BIP39 recovery phrase. See [TRON.md](TRON.md) |
+| `vanity-generator sol` or `solana` | Generates an Ed25519 keypair from a random seed or a 12- or 24-word BIP39 recovery phrase. Supports address patterns and Solana CLI JSON export. See [SOLANA.md](SOLANA.md) |
 | `vanity-generator onion` or `tor` | Generates a Tor v3 onion service key whose address starts, contains and/or ends with the characters you choose, saved as a ready to use `HiddenServiceDir`. See [ONION.md](ONION.md) |
 | `vanity-generator monitor` | Shows a live hardware view of the GPU (board power, voltage, temperature, clocks, load, memory) without running a search |
 
@@ -19,6 +20,7 @@ vanity-generator help            overview of the commands
 vanity-generator gpg --help      options of the GPG generator
 vanity-generator eth --help      options of the Ethereum generator
 vanity-generator tron --help     options of the TRON generator
+vanity-generator sol --help      options of the Solana generator
 vanity-generator onion --help    options of the onion generator
 vanity-generator monitor --help  options of the hardware monitor
 vanity-generator --devices       list all OpenCL and CUDA devices
@@ -34,6 +36,7 @@ vanity-generator ethereum 0xAbC --output vanity.secret --hide-secret
 vanity-generator eth --prefix 0x88 --suffix 66 --output vanity.secret --hide-secret
 vanity-generator eth --mode mnemonic --words 24 --ask-passphrase "*CAFE" --output vanity.secret --hide-secret
 vanity-generator tron --suffix 8888 --output vanity.secret --hide-secret
+vanity-generator sol "A*88" --keypair wallet.keypair.json --hide-secret
 vanity-generator tor --prefix hello --output onion-keys
 vanity-generator gpg --prefix 8888 --suffix 6666 --uid "Alice <alice@example.org>" --output alice.asc --hide-secret
 vanity-generator monitor
@@ -41,7 +44,7 @@ vanity-generator monitor
 
 ## GPU selection
 
-The Windows x64 release includes both CUDA and OpenCL. Use the same executable for `gpg`, `eth`, `tron` and `onion`, including the aliases and both mnemonic modes. The device line shows which backend is running.
+The Windows x64 release includes both CUDA and OpenCL. Use the same executable for `gpg`, `eth`, `tron`, `sol` and `onion`, including aliases and the Ethereum, TRON and Solana mnemonic modes. The device line shows which backend is running.
 
 Run `vanity-generator --devices` to list every device reported by OpenCL and CUDA. A GPU supported by both appears in both groups. Each group has its own indices starting at 0. Use the OpenCL indices with `--opencl --device <n>`. The marker `[-]` identifies OpenCL devices that cannot be selected, including CPUs and incompatible GPUs.
 
@@ -70,7 +73,7 @@ In an interactive terminal the generators draw a live panel under their output i
 Example of the overview (the numbers are made up, the layout is real):
 
 ```
- vanity-generator v1.5.1 · eth · private key                              00:04:12  ● RUNNING
+ vanity-generator v1.6.0 · eth · private key                              00:04:12  ● RUNNING
  NVIDIA GeForce RTX 5090 · CUDA sm_120 · 170 SM · 32 GB · PCIe Gen5 x16 · driver 581.42
  ───────────────────────────────────────────────────────────────────────────────────────────────
  SPEED       1.84 GH/s    ▅▆▇██▇▇██▇█▇▇▇█████▇██▇██▇██  avg 1.82 GH/s · peak 1.91 GH/s
@@ -100,7 +103,7 @@ The panel needs a terminal of at least 50 columns and 8 rows and adapts to the s
 
 ### What the numbers mean
 
-- **Speed** is the number of candidates checked per second (H/s). A candidate is one private key (`eth` and `tron`, key mode), one recovery phrase (`eth` and `tron`, mnemonic mode), one fingerprint (`gpg`) or one onion address (`onion`). The speed in the panel is the average of the last three seconds; the summary shows the average of the whole run.
+- **Speed** is the number of candidates checked per second (H/s). A candidate is one private key (`eth` and `tron`, key mode), one Ed25519 seed (`sol`, key mode), one recovery phrase (`eth`, `tron` and `sol`, mnemonic mode), one fingerprint (`gpg`) or one onion address (`onion`). The speed in the panel is the average of the last three seconds; the summary shows the average of the whole run.
 - **Power** is the power of the whole board as reported by the NVIDIA driver (NVML), so memory and fans are included. The bar shows it against the enforced power limit. CPU power is not included.
 - **Efficiency** is speed divided by board power, in candidates per joule (H/J). 1 MH/J is the same as 1 MH/s for every watt. The average is the total number of candidates divided by the energy used while the search was running (NVML energy counter, or the integral of the power samples when the GPU has no counter). Efficiency needs the power sensor and shows `n/a` without it.
 - **Voltage** is the GPU core voltage. NVML has no voltage call, so the program asks `nvidia-smi -q -d VOLTAGE` for it, which works where the driver reports a voltage (reports show it on several GeForce boards under Linux; on Windows it depends on the driver). Where the driver does not report one, the panel shows `n/a` and says why; it never shows an estimate. `--voltage off` disables the helper process.
@@ -110,7 +113,7 @@ Every sensor that the driver does not provide shows `n/a`; the generators work t
 
 ### Display options
 
-These options work for `gpg`, `eth`, `tron`, `onion` and `monitor`:
+The following options work across all six commands.
 
 | Option | Description |
 | --- | --- |
@@ -148,17 +151,19 @@ Shows the hardware view of GPU number `n` (as listed by `nvidia-smi`, default 0)
 ## Project layout
 
 ```
-src/main.cpp          command dispatcher (gpg, eth, tron, onion, monitor, help, version)
+src/main.cpp          command dispatcher (gpg, eth, tron, sol, onion, monitor, help, version)
 src/common/           shared code: secure memory and random numbers, hashing, pattern parser, console input, formatting,
                       dashboard (session, render, term, telemetry, ui_options), version.h
 src/gpg/              OpenPGP generator: Ed25519, key packets, CUDA kernel, command line
 src/eth/              Ethereum generator: secp256k1, Keccak-256, BIP39/BIP32, CUDA kernels, command line, self-tests
 src/tron/             TRON generator: Base58Check matching, command line, self-tests (shares the search engine of eth)
+src/sol/              Solana Ed25519 key generation, SLIP-0010 derivation, Base58 matching, keypair export and self-tests
 src/onion/            Tor onion generator: field arithmetic modulo 2^255-19, batch search, key files, CUDA kernel, command line, self-tests
 src/opencl/           OpenCL GPU discovery, runtime loading, kernel compilation and dispatch
 src/monitor/          NVIDIA hardware monitor command
 tools/verify_eth.py   independent verifier for Ethereum results
 tools/verify_tron.py  independent verifier for TRON results
+tools/verify_solana.py independent verifier for Solana text and JSON keypairs
 tools/verify_onion.py independent verifier for onion key folders
 ```
 
@@ -201,12 +206,15 @@ cl /std:c++20 /EHsc /DVG_WITH_CUDA tests\backend.cpp src\common\gpu_backend.cpp 
 .\x64\backend-tests.exe
 ```
 
-Use Python 3 to verify all six modes with the Release executable. Pick the command for your setup. Tests use temporary output directories and check generated addresses with the Python verifiers. GnuPG checks OpenPGP fingerprints when installed.
+Use Python 3 to verify all eight modes with the Release executable. Run both scripts with the backend for your setup. Tests use temporary output directories and check generated addresses with the Python verifiers. GnuPG checks OpenPGP fingerprints when installed.
 
 ```powershell
 python tests/gpu.py --backend cuda
 python tests/gpu.py --backend opencl
 python tests/gpu.py --backend fallback
+python tests/solana.py --backend cuda
+python tests/solana.py --backend opencl
+python tests/solana.py --backend fallback
 ```
 
 Use `cuda` for the NVIDIA default, `opencl` for forced OpenCL and `fallback` on a GPU without CUDA support. Use `--device <n>` or `--executable <path>` to change the defaults.
@@ -423,6 +431,19 @@ vanity-generator tron --prefix TRX --suffix 66 --output vanity.secret --hide-sec
 
 See [TRON.md](TRON.md) for the patterns, options, difficulty and verification (`tools/verify_tron.py`).
 
+## Solana addresses (`vanity-generator sol`)
+
+Use `sol` or `solana` to generate a random Ed25519 keypair or search for a case-sensitive Base58 pattern. Both CUDA and OpenCL support Solana. Use `--mode mnemonic` to generate a 12- or 24-word English recovery phrase at `m/44'/501'/0'/0'`. The CPU verifies matches before saving them.
+
+```powershell
+vanity-generator sol --keypair wallet.keypair.json --hide-secret
+vanity-generator solana "A*88" --count 3 --output sol.secret --hide-secret
+vanity-generator sol --mode mnemonic --words 24 --ask-passphrase --suffix 7 --output phrase.secret --hide-secret
+python tools/verify_solana.py phrase.secret --ask-passphrase
+```
+
+In mnemonic mode, `--output` saves the phrase, derivation path, address and Base58 private key. The optional `--keypair` JSON contains only the keypair. Both files are unencrypted. Keep the passphrase separately. See [SOLANA.md](SOLANA.md) for patterns, output formats and verification.
+
 ## Tor onion addresses: `vanity-generator onion`
 
 A Tor v3 onion address is the base32 encoding of an Ed25519 public key, a checksum and the version byte: always 56 characters followed by `.onion`, and always ending in `ad`, `id`, `qd` or `yd`. The command walks along the Ed25519 curve on the GPU, checks every candidate against your pattern, and saves each match as a Tor `HiddenServiceDir` (`hs_ed25519_secret_key`, `hs_ed25519_public_key`, `hostname`) that you copy to your Tor service. No secret is printed to the console.
@@ -442,9 +463,9 @@ See [SECURITY.md](SECURITY.md) for the full model. In short:
 - Every secret comes straight from the operating system CSPRNG (`BCryptGenRandom` on Windows, `getrandom` on Linux). There is no pseudo random generator, no small seed and no user supplied seed, which avoids the weak-seed flaw that made the Profanity vanity address generator exploitable.
 - Ethereum key mode starts every GPU search lane from its own fresh 256-bit random key, retires a lane as soon as it finds a match, and only ever shows the GPU public points. Mnemonic mode draws fresh entropy for every single candidate. The `onion` search works the same way: every lane starts from its own random Ed25519 scalar, and every saved key gets a fresh signing nonce prefix.
 - The program makes no network requests and links no networking library. The dashboard reads GPU sensors through NVML and, for the voltage, runs `nvidia-smi` from the driver directory; neither ever sees key material, and the panel never draws it.
-- Secret material lives in locked, wipe-on-free memory, is overwritten after use (including copies in temporary strings, the stack and the GPU buffers) and is never written through the C runtime's buffered streams. Crash reporting and core dumps are switched off for the process (best effort). Secret-dependent table lookups are constant time.
-- Every GPU hit is verified on the CPU, and the `eth` generator runs known-answer self-tests (including public test vectors such as the `abandon ... about` recovery phrase) on the CPU and the GPU at start-up. The `tron` and `onion` generators do the same with their own vectors.
-- This project has not been independently audited. Generate important keys on a trusted, offline machine and verify them with `tools/verify_eth.py`, `tools/verify_tron.py`, `tools/verify_onion.py` or another independent tool.
+- Secret material lives in locked, wipe-on-free memory, is overwritten after use (including copies in temporary strings, the stack and the GPU buffers) and is never written through the C runtime's buffered streams. Crash reporting and core dumps are switched off for the process (best effort). Ed25519 point selection scans every entry in the relevant table row.
+- Every GPU hit is verified on the CPU, and the `eth` generator runs known-answer self-tests (including public test vectors such as the `abandon ... about` recovery phrase) on the CPU and the GPU at start-up. The `tron`, `sol` and `onion` generators do the same with their own vectors.
+- This project has not been independently audited. Generate important keys on a trusted, offline machine and verify them with `tools/verify_eth.py`, `tools/verify_tron.py`, `tools/verify_solana.py`, `tools/verify_onion.py` or another independent tool.
 
 ## Troubleshooting
 

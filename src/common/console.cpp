@@ -160,3 +160,20 @@ bool read_secret_line(const std::string& prompt, SecureString& out, std::string&
     secure_scrub_stack();
     return ok;
 }
+
+bool ask_passphrase(SecureString& passphrase, std::string& error)
+{
+    SecureString again;
+    WipeGuard<SecureString> guard(again);
+    if (!read_secret_line("Passphrase (empty for none): ", passphrase, error)) {
+        return false;
+    }
+    if (!read_secret_line("Repeat passphrase: ", again, error)) {
+        return false;
+    }
+    if (passphrase != again) {
+        error = "the passphrases do not match";
+        return false;
+    }
+    return true;
+}

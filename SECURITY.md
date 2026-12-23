@@ -2,7 +2,7 @@
 
 ## Scope
 
-vanity-generator creates OpenPGP, Ethereum, TRON and Tor onion service private keys, so its design is deliberately conservative. This project has not been independently audited. Review the source before using generated keys for anything important, and always verify a result with an independent tool before you trust it with funds (`tools/verify_eth.py` for Ethereum, `tools/verify_tron.py` for TRON, `tools/verify_onion.py` and Tor itself for onion services, GnuPG itself for OpenPGP).
+vanity-generator creates OpenPGP, Ethereum, TRON, Solana and Tor onion service private keys, so its design is deliberately conservative. This project has not been independently audited. Review the source before using generated keys for anything important, and always verify a result with an independent tool before you trust it with funds (`tools/verify_eth.py` for Ethereum, `tools/verify_tron.py` for TRON, `tools/verify_solana.py` for Solana, `tools/verify_onion.py` and Tor itself for onion services, GnuPG itself for OpenPGP).
 
 ## Design guarantees for all commands
 
@@ -24,7 +24,7 @@ vanity-generator creates OpenPGP, Ethereum, TRON and Tor onion service private k
 - **Unbuffered output.** Results are written with `WriteFile`/`WriteConsoleW` or `write`, never through the buffered streams of the C runtime, so no copy stays in a stdio buffer. The console writer wipes its UTF-16 copy.
 - **Passphrase input.** The BIP39 passphrase is read one key at a time without echo, directly into secure memory, with no iostream buffer. On a Windows console the keys are read one at a time instead of through the console's line editor.
 - **Command line.** The value of `--passphrase` is moved into secure memory at once and every copy the program made of it is wiped, including the `argv` strings. The operating system and your shell keep their own copy of the command line (see below); `--ask-passphrase` avoids that.
-- **GPU memory.** In key mode, `gpg` and `onion`, the GPU receives public points or public keys. Mnemonic mode also sends entropy and passphrase salt blocks. Both backends clear the entropy buffer after each batch. OpenCL clears the parameter buffer in the same queue before reading results and zeroes all program-owned buffers before release. It reports a warning if cleanup fails. CUDA additionally attempts to overwrite free video memory after mnemonic searches, leaving a reserve of at least 512 MB or 10 %. `--no-gpu-sweep` skips that CUDA step. OpenCL has no equivalent free-memory sweep in this program.
+- **GPU memory.** For Ethereum and TRON key mode, `gpg` and `onion`, the GPU receives public points or public keys. Solana key mode sends independent Ed25519 seeds to the GPU. All three mnemonic modes send entropy and salt blocks containing the BIP39 passphrase. Both backends clear the seed or entropy buffer after each batch. OpenCL clears the parameter buffer in the same queue before reading results and zeroes all program-owned buffers before release. It reports a warning if cleanup fails. CUDA additionally attempts to overwrite free video memory after Solana and mnemonic searches, leaving a reserve of at least 512 MB or 10 %. `--no-gpu-sweep` skips that CUDA step. OpenCL has no equivalent free-memory sweep in this program.
 - **No crash reports.** On Windows the crash dialog and the error-reporting hook are switched off for the process and `abort()` no longer raises a fast-fail report, so an ordinary crash does not hand a memory dump of the secrets to Windows Error Reporting (best effort; a dump that someone takes on purpose is not prevented). On Linux core dumps are disabled, the process is marked non-dumpable, and secure pages are excluded from dumps.
 - **Output files.** `--output` and `--log` files are created with mode `0600` on Linux. On Windows a new file gets an access list with only your user account and is excluded from content indexing. Existing files keep their permissions. The data is flushed to disk before the program reports success. The `onion` command writes one directory per match: directories are created with mode `0700` on Linux, and on Windows with an access list that only contains your user account and is inherited by the files in it.
 
@@ -90,6 +90,15 @@ At every start the `eth` generator verifies the SHA-2 primitives against an inde
 ### Side channels
 
 The CPU fixed-base multiplication uses complete addition formulas (no special cases that depend on the secret), constant-time table selection and a fixed inversion chain, and the field and scalar arithmetic have no secret-dependent branches or memory indices by design. This has not been verified at the machine-code level. The program is not designed to resist an attacker who can run code on the same machine.
+
+## `sol` and `solana`
+
+- In key mode the operating system generates a fresh 32-byte seed for each candidate. The GPU derives the Ed25519 public key and matches its Base58 address. Run this command only on a trusted machine and driver. Driver-managed copies of seeds can survive buffer cleanup.
+- In mnemonic mode, the operating system supplies 16 or 32 fresh bytes per candidate for an English 12- or 24-word BIP39 phrase. PBKDF2-HMAC-SHA512 with 2048 iterations produces the 64-byte BIP39 seed. SLIP-0010 derives the signing seed at `m/44'/501'/0'/0'`. The GPU receives the entropy and padded salt including any passphrase. Both backends clear those buffers after each batch.
+- Mnemonic startup tests exercise both word counts, an empty passphrase, a short passphrase and the 255-character limit on the CPU and GPU. The embedded word list is checked before use. Text exports contain the phrase and the private key. Keep the optional passphrase separately. It affects derivation and provides no encryption for the exported key.
+- Key mode CPU and GPU startup tests check public vectors including RFC 8032, 43- and 44-character addresses, a leading zero byte and matching with and without case folding. The CPU recomputes each result from the original seed and checks the text before writing it.
+- The JSON file and the Base58 private key both contain the seed and public key in plaintext. Use `--hide-secret` to suppress console secrets. A save failure stops the search. The `--keypair` option creates a new file exclusively, while `--output` appends and preserves existing permissions. Keep secret files separate from telemetry logs.
+- The offline [verifier](tools/verify_solana.py) checks the phrase, derivation path, keypair and address independently when a phrase is present. It also verifies key-only text and JSON exports. Python cannot reliably erase key material from memory.
 
 ## `onion`
 

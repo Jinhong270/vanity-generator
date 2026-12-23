@@ -364,23 +364,6 @@ int run_mnemonic_mode(const TronOptions& options, const TronPattern& pattern, co
     return ((found > 0 || session.ended_by_duration()) && !failed) ? 0 : 1;
 }
 
-bool ask_passphrase(SecureString& passphrase, std::string& error)
-{
-    SecureString again;
-    WipeGuard<SecureString> guard(again);
-    if (!read_secret_line("Passphrase (empty for none): ", passphrase, error)) {
-        return false;
-    }
-    if (!read_secret_line("Repeat passphrase: ", again, error)) {
-        return false;
-    }
-    if (passphrase != again) {
-        error = "the passphrases do not match";
-        return false;
-    }
-    return true;
-}
-
 }
 
 int tron_main(std::vector<std::string>& args)
