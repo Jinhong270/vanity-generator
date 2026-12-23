@@ -22,10 +22,39 @@ __kernel void search(__global const uint* keys, uint first, ulong span, __consta
     }
 }
 
+#elif defined(VG_TON_MNEMONIC)
+
+__kernel void search(__global const uchar* entropy, __global const uint* table, __constant const TonTarget* target,
+                     __global uchar* matches, __global const MnemonicParams* params, __global const char* words, uint stage,
+                     __global TonSeedState* states, uint count)
+{
+    const size_t i = get_global_id(0);
+    if (i < count) {
+        matches[i] = ton_match_mnemonic(entropy, table, target, params, words, stage, states, i);
+    }
+}
+
+__kernel void advance_seed(__global TonSeedState* states, uint rounds, uint count)
+{
+    const size_t i = get_global_id(0);
+    if (i < count) {
+        ton_seed_advance(states + i, rounds);
+    }
+}
+
+#elif defined(VG_TON)
+
+__kernel void search(__global const uchar* seeds, __global const uint* table, __constant const TonTarget* target,
+                     __global uchar* matches)
+{
+    const size_t i = get_global_id(0);
+    matches[i] = ton_match_seed(seeds + 32 * i, table, target);
+}
+
 #elif defined(VG_SOL_MNEMONIC)
 
 __kernel void search(__global const uchar* entropy, __global const uint* table, __constant const SolTarget* target,
-                     __global uchar* matches, __global const Bip39Params* params, __global const char* words)
+                     __global uchar* matches, __global const MnemonicParams* params, __global const char* words)
 {
     const size_t i = get_global_id(0);
     matches[i] = sol_match_mnemonic(entropy + i * params->entropy_len, table, target, params, words);

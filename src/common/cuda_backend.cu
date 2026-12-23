@@ -7,7 +7,7 @@
 #include "../eth/gpu_eth.h"
 #include "../gpg/gpu.h"
 #include "../onion/gpu_onion.h"
-#include "../sol/gpu_sol.h"
+#include "gpu_ed25519.h"
 
 namespace {
 
@@ -27,8 +27,8 @@ public:
             gpu_shutdown();
         } else if (task_ == GpuTask::Onion) {
             gpu_onion_shutdown();
-        } else if (task_ == GpuTask::SolKey || task_ == GpuTask::SolMnemonic) {
-            gpu_sol_shutdown(sweep_);
+        } else if (ed25519_task(task_)) {
+            gpu_ed25519_shutdown(sweep_);
         } else {
             gpu_eth_shutdown(sweep_);
         }
@@ -65,19 +65,21 @@ public:
         return gpu_onion_run(count, batches, target, steps, error);
     }
 
-    bool prepare_sol(uint32_t count, const std::vector<uint32_t>& table, std::string& error) override
+    bool prepare_ed25519(uint32_t count, const std::vector<uint32_t>& table, std::string& error) override
     {
-        if (task_ != GpuTask::SolKey && task_ != GpuTask::SolMnemonic) {
-            error = "invalid Solana task";
-            return false;
-        }
-        return gpu_sol_prepare(count, table, task_ == GpuTask::SolMnemonic, error);
+        return gpu_ed25519_prepare(count, table, task_, error);
     }
 
     bool run_sol(const uint8_t* seeds, uint32_t count, const SolTarget& target,
-                 std::vector<uint8_t>& matches, std::string& error, const Bip39Params* params) override
+                 std::vector<uint8_t>& matches, std::string& error, const MnemonicParams* params) override
     {
-        return gpu_sol_run(seeds, count, target, matches, error, params);
+        return gpu_ed25519_run(seeds, count, &target, nullptr, matches, error, params, 0);
+    }
+
+    bool run_ton(const uint8_t* seeds, uint32_t count, const TonTarget& target, std::vector<uint8_t>& matches,
+                 std::string& error, const MnemonicParams* params, uint32_t stage, const StopCheck& stop) override
+    {
+        return gpu_ed25519_run(seeds, count, nullptr, &target, matches, error, params, stage, stop);
     }
 
     bool prepare_mnemonic(uint32_t count, uint32_t entropy_len, std::string& error) override

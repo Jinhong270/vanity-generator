@@ -28,14 +28,13 @@ bool search_source(GpuTask task, std::string& source, std::string& error)
     if (task == GpuTask::Gpg) {
         source += "#define VG_GPG 1\n";
         parts.push_back("VG_SHA1");
-    } else if (task == GpuTask::SolKey || task == GpuTask::SolMnemonic) {
-        source += "#define VG_SOL 1\n";
-        parts.push_back("VG_SHA2");
-        if (task == GpuTask::SolMnemonic) {
-            source += "#define VG_SOL_MNEMONIC 1\n";
-            parts.push_back("VG_BIP39");
+    } else if (ed25519_task(task)) {
+        const bool ton = task == GpuTask::TonKey || task == GpuTask::TonMnemonic;
+        source += ton ? "#define VG_TON 1\n" : "#define VG_SOL 1\n";
+        if (task == GpuTask::SolMnemonic || task == GpuTask::TonMnemonic) {
+            source += ton ? "#define VG_TON_MNEMONIC 1\n" : "#define VG_SOL_MNEMONIC 1\n";
         }
-        parts.insert(parts.end(), {"VG_FE25519", "VG_SOL"});
+        parts.insert(parts.end(), {"VG_SHA2", "VG_BIP39", "VG_FE25519", "VG_ED25519", ton ? "VG_TON" : "VG_SOL"});
     } else {
         parts.insert(parts.end(), {"VG_SHA1", "VG_SECP", "VG_KECCAK"});
         if (task == GpuTask::Onion) {
@@ -65,7 +64,7 @@ bool search_source(GpuTask task, std::string& source, std::string& error)
 
 }
 
-cl_kernel build_search_kernel(cl_context context, cl_device_id device, GpuTask task, std::string& error)
+cl_kernel build_search_kernel(cl_context context, cl_device_id device, GpuTask task, cl_kernel& advance, std::string& error)
 {
     const auto& api = opencl_api();
     std::string source;
@@ -91,7 +90,13 @@ cl_kernel build_search_kernel(cl_context context, cl_device_id device, GpuTask t
         }
     } else {
         kernel = api.clCreateKernel(program, "search", &status);
-        cl_check(status, "kernel creation", error);
+        if (cl_check(status, "kernel creation", error) && task == GpuTask::TonMnemonic) {
+            advance = api.clCreateKernel(program, "advance_seed", &status);
+            if (!cl_check(status, "TON seed kernel creation", error)) {
+                api.clReleaseKernel(kernel);
+                kernel = nullptr;
+            }
+        }
     }
     api.clReleaseProgram(program);
     return kernel;

@@ -8,14 +8,16 @@
 #include "../eth/eth_host.h"
 #include "../gpg/gpu.h"
 #include "../onion/onion_host.h"
-#include "../sol/gpu_sol.h"
+#include "../common/gpu_ed25519.h"
 #include "../sol/sol_search.h"
+#include "../ton/ton_search.h"
 #include "../tron/tron_search.h"
 
 namespace {
 
 constexpr size_t kPointBytes = 16 * sizeof(uint32_t);
 
+static_assert(sizeof(TonTarget) == 424 && sizeof(MnemonicParams) == 392 && sizeof(TonSeedState) == 256);
 static_assert(sizeof(Aff) == kPointBytes);
 static_assert(sizeof(Sha1Target) == 40 && sizeof(EthTarget) == 56 && sizeof(TronTarget) == 1560);
 static_assert(sizeof(OnionTarget) == 72 && sizeof(EthMnemonicParams) == 448);
@@ -31,7 +33,7 @@ public:
 
     ~OpenClBackend() override
     {
-        const std::array buffers{&input_, &results_, &target_, &table_, &words_, &params_};
+        const std::array buffers{&input_, &results_, &target_, &table_, &words_, &params_, &states_};
         if (queue_) {
             bool cleared = true;
             for (Buffer* buffer : buffers) {
@@ -47,6 +49,9 @@ public:
             if (buffer->mem) {
                 api_.clReleaseMemObject(buffer->mem);
             }
+        }
+        if (advance_) {
+            api_.clReleaseKernel(advance_);
         }
         if (kernel_) {
             api_.clReleaseKernel(kernel_);
@@ -73,7 +78,7 @@ public:
             return false;
         }
         std::fprintf(stderr, "OpenCL: building the search kernel for %s ...\n", info.name.c_str());
-        kernel_ = build_search_kernel(context_, device.id, task_, error);
+        kernel_ = build_search_kernel(context_, device.id, task_, advance_, error);
         if (!kernel_) {
             return false;
         }
@@ -142,42 +147,38 @@ public:
         return key_batch(count, batches, target, steps, error);
     }
 
-    bool prepare_sol(uint32_t count, const std::vector<uint32_t>& table, std::string& error) override
+    bool prepare_ed25519(uint32_t count, const std::vector<uint32_t>& table, std::string& error) override
     {
-        if ((task_ != GpuTask::SolKey && task_ != GpuTask::SolMnemonic) || input_.mem || params_.mem ||
-            !count || table.size() != kSolTableWords) {
-            error = "invalid Solana batch configuration";
+        if (!ed25519_task(task_) || input_.mem || params_.mem || !count || table.size() != kEd25519TableWords) {
+            error = "invalid Ed25519 batch configuration";
             return false;
         }
-        if (task_ == GpuTask::SolMnemonic) {
+        if (task_ == GpuTask::SolMnemonic || task_ == GpuTask::TonMnemonic) {
             const auto& words = bip39_flat_words();
-            if (!allocate(params_, sizeof(Bip39Params), error) || !upload_table(words_, words.data(), words.size(), error)) {
+            if (!allocate(params_, sizeof(MnemonicParams), error) || !upload_table(words_, words.data(), words.size(), error)) {
                 return false;
             }
         }
-        return allocate(input_, static_cast<size_t>(count) * 32, error) && allocate(results_, count, error) &&
-               allocate(target_, sizeof(SolTarget), error) && upload_table(table_, table.data(), table.size() * sizeof(uint32_t), error);
+        if (task_ == GpuTask::TonMnemonic && !allocate(states_, kTonMaxSeeds * sizeof(TonSeedState), error)) {
+            return false;
+        }
+        const bool ton = task_ == GpuTask::TonKey || task_ == GpuTask::TonMnemonic;
+        const size_t stride = task_ == GpuTask::TonMnemonic ? kTonNativeBytes : 32;
+        return allocate(input_, count * stride, error) && allocate(results_, count, error) &&
+               allocate(target_, ton ? sizeof(TonTarget) : sizeof(SolTarget), error) &&
+               upload_table(table_, table.data(), table.size() * sizeof(uint32_t), error);
     }
 
     bool run_sol(const uint8_t* seeds, uint32_t count, const SolTarget& target,
-                 std::vector<uint8_t>& matches, std::string& error, const Bip39Params* params) override
+                 std::vector<uint8_t>& matches, std::string& error, const MnemonicParams* params) override
     {
-        const size_t bytes = static_cast<size_t>(count) * (params ? params->entropy_len : 32);
-        if ((task_ != GpuTask::SolKey && task_ != GpuTask::SolMnemonic) || !valid_sol_params(params, task_ == GpuTask::SolMnemonic) ||
-            !seeds || !count || bytes > input_.bytes || count > results_.bytes) {
-            error = "invalid Solana batch";
-            return false;
-        }
-        matches.resize(count);
-        const size_t grid[] = {count};
-        const bool ready = write(target_, &target, sizeof(target), error) && write(input_, seeds, bytes, error) &&
-                           (!params || write(params_, params, sizeof(*params), error));
-        const bool ran = ready && (params ? launch(grid, error, input_.mem, table_.mem, target_.mem, results_.mem, params_.mem, words_.mem)
-                                          : launch(grid, error, input_.mem, table_.mem, target_.mem, results_.mem));
-        const cl_int input_status = zero(input_, 0, bytes);
-        const cl_int params_status = params ? zero(params_, 0, params_.bytes) : CL_SUCCESS;
-        return ran && cl_check(input_status, "seed wipe", error) && cl_check(params_status, "parameter wipe", error) &&
-               read(matches.data(), count, error);
+        return ed25519_batch(seeds, count, &target, sizeof(target), matches, error, params, kTonMatch);
+    }
+
+    bool run_ton(const uint8_t* seeds, uint32_t count, const TonTarget& target, std::vector<uint8_t>& matches,
+                 std::string& error, const MnemonicParams* params, uint32_t stage, const StopCheck& stop) override
+    {
+        return ed25519_batch(seeds, count, &target, sizeof(target), matches, error, params, stage, stop);
     }
 
     bool prepare_mnemonic(uint32_t count, uint32_t entropy_len, std::string& error) override
@@ -227,7 +228,8 @@ private:
     cl_context context_ = nullptr;
     cl_command_queue queue_ = nullptr;
     cl_kernel kernel_ = nullptr;
-    Buffer input_, results_, target_, table_, words_, params_;
+    cl_kernel advance_ = nullptr;
+    Buffer input_, results_, target_, table_, words_, params_, states_;
 
     bool allocate(Buffer& buffer, size_t bytes, std::string& error)
     {
@@ -268,12 +270,63 @@ private:
     template <size_t N, typename... Args>
     bool launch(const size_t (&grid)[N], std::string& error, const Args&... args)
     {
+        return launch_kernel(kernel_, grid, error, args...);
+    }
+
+    template <size_t N, typename... Args>
+    bool launch_kernel(cl_kernel kernel, const size_t (&grid)[N], std::string& error, const Args&... args)
+    {
         cl_uint index = 0;
-        if (!(cl_check(api_.clSetKernelArg(kernel_, index++, sizeof(args), &args), "kernel argument", error) && ...)) {
+        if (!(cl_check(api_.clSetKernelArg(kernel, index++, sizeof(args), &args), "kernel argument", error) && ...)) {
             return false;
         }
-        return cl_check(api_.clEnqueueNDRangeKernel(queue_, kernel_, N, nullptr, grid, nullptr, 0, nullptr, nullptr),
+        return cl_check(api_.clEnqueueNDRangeKernel(queue_, kernel, N, nullptr, grid, nullptr, 0, nullptr, nullptr),
                         "kernel launch", error);
+    }
+
+    bool ed25519_batch(const uint8_t* seeds, uint32_t count, const void* target, size_t target_size,
+                       std::vector<uint8_t>& matches, std::string& error, const MnemonicParams* params, uint32_t stage,
+                       const StopCheck& stop = {})
+    {
+        const size_t bytes = static_cast<size_t>(count) * (params ? params->entropy_len : 32);
+        const bool derive = ton_seed_batch(task_, params, stage);
+        if (!valid_ed25519_params(task_, params, stage) || target_size != target_.bytes || (derive && count > kTonMaxSeeds) ||
+            !seeds || !count || bytes > input_.bytes || count > results_.bytes) {
+            error = "invalid Ed25519 batch";
+            return false;
+        }
+        matches.resize(count);
+        const size_t grid[] = {task_ == GpuTask::TonMnemonic ? ((size_t(count) + 127) / 128) * 128 : count};
+        const bool ready = write(target_, target, target_size, error) && write(input_, seeds, bytes, error) &&
+                           (!params || write(params_, params, sizeof(*params), error));
+        bool ran = false;
+        if (ready) {
+            if (task_ == GpuTask::TonMnemonic) {
+                const auto ton_stage = [&](uint32_t current) {
+                    return launch(grid, error, input_.mem, table_.mem, target_.mem, results_.mem, params_.mem, words_.mem,
+                                  current, states_.mem, count);
+                };
+                ran = ton_stage(stage);
+                if (ran && derive) {
+                    bool cancelled = false;
+                    const auto advance = [&](uint32_t rounds) {
+                        return launch_kernel(advance_, grid, error, states_.mem, rounds, count) &&
+                               (!stop || cl_check(api_.clFinish(queue_), "TON seed step", error));
+                    };
+                    ran = ton_seed_rounds(stop, advance, cancelled) && (cancelled || ton_stage(kTonFinish));
+                }
+            } else if (params) {
+                ran = launch(grid, error, input_.mem, table_.mem, target_.mem, results_.mem, params_.mem, words_.mem);
+            } else {
+                ran = launch(grid, error, input_.mem, table_.mem, target_.mem, results_.mem);
+            }
+        }
+        const cl_int input_status = zero(input_, 0, bytes);
+        const cl_int params_status = params ? zero(params_, 0, params_.bytes) : CL_SUCCESS;
+        const cl_int states_status = derive ? zero(states_, 0, count * sizeof(TonSeedState)) : CL_SUCCESS;
+        return ran && cl_check(states_status, "TON seed state wipe", error) && cl_check(input_status, "seed wipe", error) &&
+               cl_check(params_status, "parameter wipe", error) &&
+               read(matches.data(), count, error);
     }
 
     template <typename Target>

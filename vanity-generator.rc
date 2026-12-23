@@ -21,7 +21,7 @@ BEGIN
         BLOCK "040904b0"
         BEGIN
             VALUE "CompanyName", "Jinhong270"
-            VALUE "FileDescription", "GPU vanity key and address generator for OpenPGP, Ethereum, TRON, Solana and Tor"
+            VALUE "FileDescription", "GPU vanity key and address generator for OpenPGP, Ethereum, TRON, Solana, TON and Tor"
             VALUE "FileVersion", VG_VERSION_STRING
             VALUE "InternalName", VG_PROGRAM_NAME
             VALUE "LegalCopyright", L"Copyright \x00a9 2026 Jinhong270"
@@ -47,6 +47,8 @@ VG_ETH RCDATA "src/eth/eth_search.h"
 VG_TRON RCDATA "src/tron/tron_search.h"
 VG_KEYS RCDATA "src/eth/key_search.h"
 VG_FE25519 RCDATA "src/onion/fe25519.h"
+VG_ED25519 RCDATA "src/common/ed25519_search.h"
+VG_TON RCDATA "src/ton/ton_search.h"
 VG_SOL RCDATA "src/sol/sol_search.h"
 VG_ONION RCDATA "src/onion/onion_search.h"
 VG_SEARCH RCDATA "src/opencl/search.cl"

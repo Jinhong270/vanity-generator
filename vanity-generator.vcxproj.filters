@@ -14,9 +14,6 @@
     <Filter Include="CUDA Files\gpg">
       <UniqueIdentifier>{2551474E-4CDF-5186-9A28-41454EE54648}</UniqueIdentifier>
     </Filter>
-    <Filter Include="CUDA Files\sol">
-      <UniqueIdentifier>{B7B3C785-6C98-418C-8D77-408149C2D56D}</UniqueIdentifier>
-    </Filter>
     <Filter Include="CUDA Files\onion">
       <UniqueIdentifier>{4938B6F3-EA5A-5532-B8EF-453D645B7759}</UniqueIdentifier>
     </Filter>
@@ -35,6 +32,12 @@
     </Filter>
     <Filter Include="Header Files\monitor">
       <UniqueIdentifier>{340BB62E-DD94-5856-BB3C-4D503798A62B}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Header Files\ton">
+      <UniqueIdentifier>{4F6810B3-086F-447D-98CC-7DC6A1154C12}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\ton">
+      <UniqueIdentifier>{8026DBB4-8607-45ED-A1EC-341A5B19B73C}</UniqueIdentifier>
     </Filter>
     <Filter Include="Header Files\sol">
       <UniqueIdentifier>{FAE20C6E-3826-409F-8A67-147EE042EDE2}</UniqueIdentifier>
@@ -85,6 +88,12 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\common\bip39.cpp">
+      <Filter>Source Files\common</Filter>
+    </ClCompile>
+    <ClCompile Include="src\common\ed25519_cli.cpp">
+      <Filter>Source Files\common</Filter>
+    </ClCompile>
+    <ClCompile Include="src\common\ed25519_wallet.cpp">
       <Filter>Source Files\common</Filter>
     </ClCompile>
     <ClCompile Include="src\common\console.cpp">
@@ -183,6 +192,18 @@
     <ClCompile Include="src\sol\sol_selftest.cpp">
       <Filter>Source Files\sol</Filter>
     </ClCompile>
+    <ClCompile Include="src\ton\ton_cli.cpp">
+      <Filter>Source Files\ton</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ton\ton_host.cpp">
+      <Filter>Source Files\ton</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ton\ton_main.cpp">
+      <Filter>Source Files\ton</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ton\ton_selftest.cpp">
+      <Filter>Source Files\ton</Filter>
+    </ClCompile>
     <ClCompile Include="src\onion\onion_cli.cpp">
       <Filter>Source Files\onion</Filter>
     </ClCompile>
@@ -204,6 +225,12 @@
       <Filter>Header Files\common</Filter>
     </ClInclude>
     <ClInclude Include="src\common\bip39.h">
+      <Filter>Header Files\common</Filter>
+    </ClInclude>
+    <ClInclude Include="src\common\ed25519_cli.h">
+      <Filter>Header Files\common</Filter>
+    </ClInclude>
+    <ClInclude Include="src\common\ed25519_wallet.h">
       <Filter>Header Files\common</Filter>
     </ClInclude>
     <ClInclude Include="src\common\console.h">
@@ -335,8 +362,8 @@
     <ClInclude Include="src\tron\tron_selftest.h">
       <Filter>Header Files\tron</Filter>
     </ClInclude>
-    <ClInclude Include="src\sol\gpu_sol.h">
-      <Filter>Header Files\sol</Filter>
+    <ClInclude Include="src\common\gpu_ed25519.h">
+      <Filter>Header Files\common</Filter>
     </ClInclude>
     <ClInclude Include="src\sol\sol_cli.h">
       <Filter>Header Files\sol</Filter>
@@ -346,6 +373,12 @@
     </ClInclude>
     <ClInclude Include="src\sol\sol_main.h">
       <Filter>Header Files\sol</Filter>
+    </ClInclude>
+    <ClInclude Include="src\common\ed25519_search.h">
+      <Filter>Header Files\common</Filter>
+    </ClInclude>
+    <ClInclude Include="src\ton\ton_search.h">
+      <Filter>Header Files\ton</Filter>
     </ClInclude>
     <ClInclude Include="src\sol\sol_search.h">
       <Filter>Header Files\sol</Filter>
@@ -358,6 +391,18 @@
     </ClInclude>
     <ClInclude Include="src\onion\gpu_onion.h">
       <Filter>Header Files\onion</Filter>
+    </ClInclude>
+    <ClInclude Include="src\ton\ton_cli.h">
+      <Filter>Header Files\ton</Filter>
+    </ClInclude>
+    <ClInclude Include="src\ton\ton_host.h">
+      <Filter>Header Files\ton</Filter>
+    </ClInclude>
+    <ClInclude Include="src\ton\ton_main.h">
+      <Filter>Header Files\ton</Filter>
+    </ClInclude>
+    <ClInclude Include="src\ton\ton_selftest.h">
+      <Filter>Header Files\ton</Filter>
     </ClInclude>
     <ClInclude Include="src\onion\onion_cli.h">
       <Filter>Header Files\onion</Filter>
@@ -388,8 +433,8 @@
     <CudaCompile Include="src\eth\gpu_eth.cu">
       <Filter>CUDA Files\eth</Filter>
     </CudaCompile>
-    <CudaCompile Include="src\sol\gpu_sol.cu">
-      <Filter>CUDA Files\sol</Filter>
+    <CudaCompile Include="src\common\gpu_ed25519.cu">
+      <Filter>CUDA Files\common</Filter>
     </CudaCompile>
     <CudaCompile Include="src\onion\gpu_onion.cu">
       <Filter>CUDA Files\onion</Filter>

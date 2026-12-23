@@ -3,6 +3,15 @@
 All notable changes to this project are listed here. The project follows [Semantic Versioning](https://semver.org/).
 `vanity-generator --version` prints the version of the binary.
 
+## 1.7.0 - 2026-12-23
+
+### Added
+
+- [TON wallet generation](TON.md) on CUDA and OpenCL with V5R1 and V4R2, mainnet and testnet, bounceable and non-bounceable addresses, raw addresses and Base64url pattern matching.
+- Random Ed25519 keys, 24-word native TON recovery phrases and 12- or 24-word BIP39 phrases at `m/44'/607'/0'`. Both mnemonic schemes support an optional password.
+- Text and JSON exports, startup vectors, CPU verification of every exported wallet, an [offline verifier](tools/verify_ton.py) and [end-to-end tests](tests/ton.py).
+- `--threads` controls CPU verification of batch matches for TON and Solana. Output stays in match order.
+
 ## 1.6.0 - 2026-12-22
 
 ### Added

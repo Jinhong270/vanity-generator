@@ -300,13 +300,13 @@ bool eth_address_matches(const Pattern& pattern, const EthTarget& target, const 
 bool eth_make_mnemonic_params(uint32_t words, const char* passphrase, size_t passphrase_size, const EthTarget& target,
                               EthMnemonicParams& params, std::string& error)
 {
-    Bip39Params bip39{};
+    MnemonicParams bip39{};
     if (!bip39_make_params(words, passphrase, passphrase_size, bip39, error)) {
         return false;
     }
     params.entropy_len = bip39.entropy_len;
-    params.salt_blocks = bip39.salt_blocks;
-    std::memcpy(params.salt, bip39.salt, sizeof(bip39.salt));
+    params.salt_blocks = bip39.block_count;
+    std::memcpy(params.salt, bip39.blocks, sizeof(bip39.blocks));
     params.target = target;
     secure_wipe(&bip39, sizeof(bip39));
     return true;

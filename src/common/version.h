@@ -2,7 +2,7 @@
 
 #define VG_PROGRAM_NAME "vanity-generator"
 #define VG_VERSION_MAJOR 1
-#define VG_VERSION_MINOR 6
+#define VG_VERSION_MINOR 7
 #define VG_VERSION_PATCH 0
 #define VG_STRINGIFY_IMPL(x) #x
 #define VG_STRINGIFY(x) VG_STRINGIFY_IMPL(x)

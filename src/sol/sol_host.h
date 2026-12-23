@@ -24,7 +24,7 @@ SecureString sol_keypair_text(const uint8_t* seed, const Ed25519Public& pub, boo
 struct SolKey {
     Ed25519Seed seed{};
     SecureString phrase;
-    SolKey(const uint8_t* entropy, const Bip39Params* params);
+    SolKey(const uint8_t* entropy, const MnemonicParams* params);
     ~SolKey();
     SolKey(const SolKey&) = delete;
     SolKey& operator=(const SolKey&) = delete;
