@@ -99,7 +99,7 @@ bool sol_mnemonic_self_test(GpuBackend& gpu, std::string& error)
         {12, std::string(255, 'a'), "GJv5yQCX6dZBKC4kTDKEecU2HxPqgtBXgdBoxQQki4AT"},
     };
     for (const auto& test : tests) {
-        Bip39Params params{};
+        MnemonicParams params{};
         if (!bip39_make_params(test.words, test.passphrase.data(), test.passphrase.size(), params, error)) {
             return false;
         }

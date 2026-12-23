@@ -71,6 +71,8 @@ python tools/verify_solana.py sol.secret
 
 ## GPU and runtime options
 
+Use `--threads <n>` to verify multiple hits in parallel on the CPU. It accepts 1 to 256 workers and defaults to 1. Output stays in match order.
+
 Run `vanity-generator help sol` for all options. The [GPU selection rules](README.md#gpu-selection), dashboard, `--duration` and `--log` work as for the other generators.
 
 The GPU receives fresh random bytes for each candidate. Mnemonic mode also sends the BIP39 salt containing the passphrase. The CPU re-derives and verifies each match before export. Both backends clear their input and mnemonic parameter buffers after each batch. CUDA also attempts a final sweep of free video memory unless you pass `--no-gpu-sweep`. Drivers may retain copies outside the program's control. See [SECURITY.md](SECURITY.md).

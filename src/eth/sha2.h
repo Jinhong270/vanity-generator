@@ -226,19 +226,17 @@ VG_NOINLINE void hmac_sha512_oneblock(const uint8_t* key, uint32_t key_len, cons
     }
 }
 
-VG_HOST_DEVICE void pbkdf2_sha512_2048(const uint64_t ipad[8], const uint64_t opad[8], const uint64_t (*salt)[16], uint32_t salt_blocks,
-                                       uint64_t out[8])
+VG_HOST_DEVICE void hmac_sha512_blocks(const uint64_t ipad[8], const uint64_t opad[8], const uint64_t (*blocks)[16],
+                                       uint32_t count, uint64_t out[8])
 {
     uint64_t st[8];
     uint64_t blk[16];
-    uint64_t u[8];
-    uint64_t t[8];
     VG_UNROLL
     for (int i = 0; i < 8; ++i) {
         st[i] = ipad[i];
     }
-    for (uint32_t b = 0; b < salt_blocks; ++b) {
-        sha512_compress(st, salt[b]);
+    for (uint32_t b = 0; b < count; ++b) {
+        sha512_compress(st, blocks[b]);
     }
     VG_UNROLL
     for (int i = 0; i < 8; ++i) {
@@ -252,14 +250,19 @@ VG_HOST_DEVICE void pbkdf2_sha512_2048(const uint64_t ipad[8], const uint64_t op
     blk[15] = 1536ull;
     VG_UNROLL
     for (int i = 0; i < 8; ++i) {
-        u[i] = opad[i];
+        out[i] = opad[i];
     }
-    sha512_compress(u, blk);
-    VG_UNROLL
-    for (int i = 0; i < 8; ++i) {
-        t[i] = u[i];
-    }
-    for (int iteration = 1; iteration < 2048; ++iteration) {
+    sha512_compress(out, blk);
+}
+
+VG_HOST_DEVICE void pbkdf2_sha512_update(const uint64_t ipad[8], const uint64_t opad[8], uint64_t u[8], uint64_t t[8],
+                                         uint32_t iterations)
+{
+    uint64_t st[8];
+    uint64_t blk[16] = {0};
+    blk[8] = 0x8000000000000000ull;
+    blk[15] = 1536ull;
+    for (uint32_t iteration = 0; iteration < iterations; ++iteration) {
         VG_UNROLL
         for (int i = 0; i < 8; ++i) {
             blk[i] = u[i];
@@ -277,13 +280,25 @@ VG_HOST_DEVICE void pbkdf2_sha512_2048(const uint64_t ipad[8], const uint64_t op
             t[i] ^= u[i];
         }
     }
+}
+
+VG_HOST_DEVICE void pbkdf2_sha512_2048(const uint64_t ipad[8], const uint64_t opad[8], const uint64_t (*salt)[16], uint32_t salt_blocks,
+                                       uint64_t out[8])
+{
+    uint64_t u[8], t[8];
+    hmac_sha512_blocks(ipad, opad, salt, salt_blocks, u);
+    VG_UNROLL
+    for (int i = 0; i < 8; ++i) {
+        t[i] = u[i];
+    }
+    pbkdf2_sha512_update(ipad, opad, u, t, 2047);
     VG_UNROLL
     for (int i = 0; i < 8; ++i) {
         out[i] = t[i];
     }
 }
 
-VG_HOST_DEVICE void sha256_oneblock(const uint8_t* data, uint32_t len, uint8_t out[32])
+VG_HOST_DEVICE void sha256_compress(uint32_t h[8], const uint8_t buf[64])
 {
     const uint32_t k[64] = {
         0x428a2f98u, 0x71374491u, 0xb5c0fbcfu, 0xe9b5dba5u, 0x3956c25bu, 0x59f111f1u, 0x923f82a4u, 0xab1c5ed5u,
@@ -295,19 +310,6 @@ VG_HOST_DEVICE void sha256_oneblock(const uint8_t* data, uint32_t len, uint8_t o
         0x19a4c116u, 0x1e376c08u, 0x2748774cu, 0x34b0bcb5u, 0x391c0cb3u, 0x4ed8aa4au, 0x5b9cca4fu, 0x682e6ff3u,
         0x748f82eeu, 0x78a5636fu, 0x84c87814u, 0x8cc70208u, 0x90befffau, 0xa4506cebu, 0xbef9a3f7u, 0xc67178f2u
     };
-    uint8_t buf[64];
-    for (int i = 0; i < 64; ++i) {
-        buf[i] = 0;
-    }
-    for (uint32_t i = 0; i < len; ++i) {
-        buf[i] = data[i];
-    }
-    buf[len] = 0x80;
-    const uint32_t bits = len * 8u;
-    buf[60] = (uint8_t)(bits >> 24);
-    buf[61] = (uint8_t)(bits >> 16);
-    buf[62] = (uint8_t)(bits >> 8);
-    buf[63] = (uint8_t)(bits);
     uint32_t w[64];
     for (int i = 0; i < 16; ++i) {
         w[i] = ((uint32_t)(buf[4 * i]) << 24) | ((uint32_t)(buf[4 * i + 1]) << 16) |
@@ -318,7 +320,6 @@ VG_HOST_DEVICE void sha256_oneblock(const uint8_t* data, uint32_t len, uint8_t o
         const uint32_t s1 = sha_rotr32(w[i - 2], 17) ^ sha_rotr32(w[i - 2], 19) ^ (w[i - 2] >> 10);
         w[i] = w[i - 16] + s0 + w[i - 7] + s1;
     }
-    uint32_t h[8] = {0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au, 0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u};
     uint32_t a = h[0];
     uint32_t b = h[1];
     uint32_t c = h[2];
@@ -351,10 +352,38 @@ VG_HOST_DEVICE void sha256_oneblock(const uint8_t* data, uint32_t len, uint8_t o
     h[5] += f;
     h[6] += g;
     h[7] += hh;
+}
+
+VG_HOST_DEVICE void sha256_hash_bytes(const uint8_t* data, uint32_t len, uint8_t out[32])
+{
+    uint32_t h[8] = {0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au, 0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u};
+    uint32_t offset = 0;
+    while (len - offset >= 64) {
+        sha256_compress(h, data + offset);
+        offset += 64;
+    }
+    uint8_t buf[64] = {0};
+    for (uint32_t i = offset; i < len; ++i) {
+        buf[i - offset] = data[i];
+    }
+    buf[len - offset] = 0x80;
+    if (len - offset >= 56) {
+        sha256_compress(h, buf);
+        for (int i = 0; i < 64; ++i) {
+            buf[i] = 0;
+        }
+    }
+    sha_store_be64(buf + 56, (uint64_t)len * 8);
+    sha256_compress(h, buf);
     for (int i = 0; i < 8; ++i) {
         out[4 * i] = (uint8_t)(h[i] >> 24);
         out[4 * i + 1] = (uint8_t)(h[i] >> 16);
         out[4 * i + 2] = (uint8_t)(h[i] >> 8);
         out[4 * i + 3] = (uint8_t)(h[i]);
     }
+}
+
+VG_HOST_DEVICE void sha256_oneblock(const uint8_t* data, uint32_t len, uint8_t out[32])
+{
+    sha256_hash_bytes(data, len, out);
 }

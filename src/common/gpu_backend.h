@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <iosfwd>
 #include <memory>
 #include <string>
@@ -16,9 +17,17 @@ struct EthMnemonicParams;
 struct TronTarget;
 struct OnionTarget;
 struct SolTarget;
-struct Bip39Params;
+struct TonTarget;
+struct MnemonicParams;
 
-enum class GpuTask { Gpg, EthKey, TronKey, Onion, EthMnemonic, TronMnemonic, SolKey, SolMnemonic };
+enum class GpuTask { Gpg, EthKey, TronKey, Onion, EthMnemonic, TronMnemonic, SolKey, SolMnemonic, TonKey, TonMnemonic };
+
+inline bool ed25519_task(GpuTask task)
+{
+    return task == GpuTask::SolKey || task == GpuTask::SolMnemonic || task == GpuTask::TonKey || task == GpuTask::TonMnemonic;
+}
+
+using StopCheck = std::function<bool()>;
 
 class GpuBackend {
 public:
@@ -34,9 +43,12 @@ public:
     virtual bool run_keys(uint32_t count, uint32_t batches, const TronTarget& target, std::vector<uint32_t>& steps, std::string& error) = 0;
     virtual bool run_keys(uint32_t count, uint32_t batches, const OnionTarget& target, std::vector<uint32_t>& steps, std::string& error) = 0;
 
-    virtual bool prepare_sol(uint32_t count, const std::vector<uint32_t>& table, std::string& error) = 0;
+    virtual bool prepare_ed25519(uint32_t count, const std::vector<uint32_t>& table, std::string& error) = 0;
     virtual bool run_sol(const uint8_t* seeds, uint32_t count, const SolTarget& target,
-                         std::vector<uint8_t>& matches, std::string& error, const Bip39Params* params = nullptr) = 0;
+                         std::vector<uint8_t>& matches, std::string& error, const MnemonicParams* params = nullptr) = 0;
+
+    virtual bool run_ton(const uint8_t* seeds, uint32_t count, const TonTarget& target, std::vector<uint8_t>& matches,
+                         std::string& error, const MnemonicParams* params = nullptr, uint32_t stage = 0, const StopCheck& stop = {}) = 0;
 
     virtual bool prepare_mnemonic(uint32_t count, uint32_t entropy_len, std::string& error) = 0;
     virtual bool run_mnemonic(const uint8_t* entropy, uint32_t count, const EthMnemonicParams& params, const TronTarget* tron,

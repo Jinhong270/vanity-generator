@@ -98,7 +98,7 @@ std::string flip_first_letter(std::string text)
 
 bool check_hash_primitives(std::string& error)
 {
-    for (uint32_t length : {0u, 1u, 100u, 111u, 112u, 128u, 215u}) {
+    for (uint32_t length : {0u, 1u, 43u, 55u, 56u, 63u, 64u, 71u, 100u, 111u, 112u, 119u, 120u, 128u, 215u}) {
         std::vector<uint8_t> data(length);
         for (uint32_t i = 0; i < length; ++i) {
             data[i] = static_cast<uint8_t>(i * 31u + 7u);
@@ -111,14 +111,12 @@ bool check_hash_primitives(std::string& error)
                 return fail(error, "SHA-512 mismatch");
             }
         }
-        if (length <= 55) {
-            uint8_t short_mine[32];
-            sha256_oneblock(data.data(), length, short_mine);
-            const Sha256Digest short_reference = sha256(data.data(), length);
-            for (int i = 0; i < 32; ++i) {
-                if (short_mine[i] != short_reference[static_cast<size_t>(i)]) {
-                    return fail(error, "SHA-256 mismatch");
-                }
+        uint8_t digest[32];
+        sha256_hash_bytes(data.data(), length, digest);
+        const Sha256Digest expected = sha256(data.data(), length);
+        for (int i = 0; i < 32; ++i) {
+            if (digest[i] != expected[static_cast<size_t>(i)]) {
+                return fail(error, "SHA-256 mismatch");
             }
         }
     }

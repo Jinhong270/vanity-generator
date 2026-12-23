@@ -89,7 +89,7 @@ bool extract_ui_options(std::vector<std::string>& args, UiOptions& options, std:
     for (size_t i = 1; ok && i < args.size(); ++i) {
         const std::string& arg = args[i];
         auto take = [&](std::string& target) -> bool {
-            if (i + 1 >= args.size()) {
+            if (i + 1 >= args.size() || args[i + 1].empty() || args[i + 1].starts_with("--") || args[i + 1] == "-h") {
                 error = "missing value for " + arg;
                 return false;
             }
@@ -167,7 +167,7 @@ bool extract_ui_options(std::vector<std::string>& args, UiOptions& options, std:
 void print_ui_usage(std::ostream& out)
 {
     out << "\n"
-           "Display options (gpg, eth, tron, sol, onion and monitor):\n"
+           "Display options (gpg, eth, tron, sol, ton, onion and monitor):\n"
            "  --ui <mode>        auto (default), dashboard or plain\n"
            "  --refresh <ms>     screen refresh interval, 100 to 5000, default 250\n"
            "  --no-color         disable colors (the NO_COLOR variable is honoured as well)\n"

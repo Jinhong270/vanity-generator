@@ -118,6 +118,8 @@
   <ItemGroup>
     <ClCompile Include="src\main.cpp" />
     <ClCompile Include="src\common\bip39.cpp" />
+    <ClCompile Include="src\common\ed25519_cli.cpp" />
+    <ClCompile Include="src\common\ed25519_wallet.cpp" />
     <ClCompile Include="src\common\console.cpp" />
     <ClCompile Include="src\common\format.cpp" />
     <ClCompile Include="src\common\gpu_backend.cpp" />
@@ -150,6 +152,10 @@
     <ClCompile Include="src\sol\sol_host.cpp" />
     <ClCompile Include="src\sol\sol_main.cpp" />
     <ClCompile Include="src\sol\sol_selftest.cpp" />
+    <ClCompile Include="src\ton\ton_cli.cpp" />
+    <ClCompile Include="src\ton\ton_host.cpp" />
+    <ClCompile Include="src\ton\ton_main.cpp" />
+    <ClCompile Include="src\ton\ton_selftest.cpp" />
     <ClCompile Include="src\onion\onion_cli.cpp" />
     <ClCompile Include="src\onion\onion_host.cpp" />
     <ClCompile Include="src\onion\onion_main.cpp" />
@@ -159,6 +165,8 @@
   <ItemGroup>
     <ClInclude Include="src\common\base58.h" />
     <ClInclude Include="src\common\bip39.h" />
+    <ClInclude Include="src\common\ed25519_cli.h" />
+    <ClInclude Include="src\common\ed25519_wallet.h" />
     <ClInclude Include="src\common\console.h" />
     <ClInclude Include="src\common\format.h" />
     <ClInclude Include="src\common\gpu_info.h" />
@@ -202,14 +210,20 @@
     <ClInclude Include="src\tron\tron_main.h" />
     <ClInclude Include="src\tron\tron_search.h" />
     <ClInclude Include="src\tron\tron_selftest.h" />
-    <ClInclude Include="src\sol\gpu_sol.h" />
+    <ClInclude Include="src\common\gpu_ed25519.h" />
     <ClInclude Include="src\sol\sol_cli.h" />
     <ClInclude Include="src\sol\sol_host.h" />
     <ClInclude Include="src\sol\sol_main.h" />
+    <ClInclude Include="src\common\ed25519_search.h" />
+    <ClInclude Include="src\ton\ton_search.h" />
     <ClInclude Include="src\sol\sol_search.h" />
     <ClInclude Include="src\sol\sol_selftest.h" />
     <ClInclude Include="src\onion\fe25519.h" />
     <ClInclude Include="src\onion\gpu_onion.h" />
+    <ClInclude Include="src\ton\ton_cli.h" />
+    <ClInclude Include="src\ton\ton_host.h" />
+    <ClInclude Include="src\ton\ton_main.h" />
+    <ClInclude Include="src\ton\ton_selftest.h" />
     <ClInclude Include="src\onion\onion_cli.h" />
     <ClInclude Include="src\onion\onion_host.h" />
     <ClInclude Include="src\onion\onion_main.h" />
@@ -221,7 +235,7 @@
     <CudaCompile Include="src\common\cuda_backend.cu" />
     <CudaCompile Include="src\gpg\gpu.cu" />
     <CudaCompile Include="src\eth\gpu_eth.cu" />
-    <CudaCompile Include="src\sol\gpu_sol.cu" />
+    <CudaCompile Include="src\common\gpu_ed25519.cu" />
     <CudaCompile Include="src\onion\gpu_onion.cu" />
   </ItemGroup>
   <ItemGroup>

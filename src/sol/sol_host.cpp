@@ -173,7 +173,7 @@ SecureString sol_keypair_text(const uint8_t* seed, const Ed25519Public& pub, boo
     return text;
 }
 
-SolKey::SolKey(const uint8_t* entropy, const Bip39Params* params)
+SolKey::SolKey(const uint8_t* entropy, const MnemonicParams* params)
 {
     if (!params) {
         std::memcpy(seed.data(), entropy, seed.size());
@@ -183,7 +183,7 @@ SolKey::SolKey(const uint8_t* entropy, const Bip39Params* params)
     auto* bytes = reinterpret_cast<uint8_t*>(phrase.data());
     const uint32_t size = mnemonic_build(entropy, params->entropy_len, bip39_flat_words().data(), bytes);
     phrase.resize(size);
-    sol_derive_seed(reinterpret_cast<const uint8_t*>(phrase.data()), size, *params, seed.data());
+    slip10_ed25519_seed(reinterpret_cast<const uint8_t*>(phrase.data()), size, *params, 501, 4, seed.data());
     secure_scrub_stack();
 }
 

@@ -50,13 +50,9 @@ bool bip39_words_ok(std::string& error)
     return true;
 }
 
-bool bip39_make_params(uint32_t words, const char* passphrase, size_t passphrase_size, Bip39Params& params, std::string& error)
+bool validate_passphrase(const char* passphrase, size_t passphrase_size, std::string& error)
 {
     constexpr size_t kMaxPassphrase = 255;
-    if (words != 12 && words != 24) {
-        error = "the mnemonic length must be 12 or 24 words";
-        return false;
-    }
     if (passphrase_size > kMaxPassphrase) {
         error = "the passphrase must not be longer than " + std::to_string(kMaxPassphrase) + " characters";
         return false;
@@ -64,11 +60,23 @@ bool bip39_make_params(uint32_t words, const char* passphrase, size_t passphrase
     for (size_t i = 0; i < passphrase_size; ++i) {
         const unsigned char c = static_cast<unsigned char>(passphrase[i]);
         if (c < 0x20 || c > 0x7E) {
-            error = "the passphrase may only contain printable ASCII characters (other text would need Unicode NFKD normalization, which is not implemented, and could give a different wallet in other software)";
+            error = "the passphrase may only contain printable ASCII characters";
             return false;
         }
     }
-    params = Bip39Params{};
+    return true;
+}
+
+bool bip39_make_params(uint32_t words, const char* passphrase, size_t passphrase_size, MnemonicParams& params, std::string& error)
+{
+    if (words != 12 && words != 24) {
+        error = "the mnemonic length must be 12 or 24 words";
+        return false;
+    }
+    if (!validate_passphrase(passphrase, passphrase_size, error)) {
+        return false;
+    }
+    params = MnemonicParams{};
     params.entropy_len = words == 12 ? 16u : 32u;
     SecureBytes message;
     message.reserve(512);
@@ -79,26 +87,24 @@ bool bip39_make_params(uint32_t words, const char* passphrase, size_t passphrase
     message.push_back(0);
     message.push_back(0);
     message.push_back(1);
-    const uint64_t total_bits = (128ull + message.size()) * 8ull;
-    message.push_back(0x80);
-    while ((message.size() + 16) % 128 != 0) {
-        message.push_back(0);
-    }
-    for (int i = 0; i < 8; ++i) {
-        message.push_back(0);
-    }
-    for (int i = 7; i >= 0; --i) {
-        message.push_back(static_cast<uint8_t>(total_bits >> (8 * i)));
-    }
-    params.salt_blocks = static_cast<uint32_t>(message.size() / 128);
-    if (params.salt_blocks > kBip39MaxSaltBlocks) {
+    return prepare_hmac_message(message.data(), message.size(), params, error);
+}
+
+bool prepare_hmac_message(const uint8_t* data, size_t size, MnemonicParams& params, std::string& error)
+{
+    if (size > sizeof(params.blocks) - 17) {
         error = "the passphrase is too long";
         secure_wipe(&params, sizeof(params));
         return false;
     }
-    for (uint32_t b = 0; b < params.salt_blocks; ++b) {
+    params.block_count = static_cast<uint32_t>((size + 17 + 127) / 128);
+    SecureBytes message(params.block_count * 128);
+    std::memcpy(message.data(), data, size);
+    message[size] = 0x80;
+    sha_store_be64(message.data() + message.size() - 8, (128ull + size) * 8);
+    for (uint32_t b = 0; b < params.block_count; ++b) {
         for (int i = 0; i < 16; ++i) {
-            params.salt[b][i] = sha_load_be64(&message[static_cast<size_t>(b) * 128 + static_cast<size_t>(8 * i)]);
+            params.blocks[b][i] = sha_load_be64(&message[static_cast<size_t>(b) * 128 + static_cast<size_t>(8 * i)]);
         }
     }
     secure_wipe(message.data(), message.size());
