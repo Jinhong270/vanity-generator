@@ -69,6 +69,11 @@ int monitor_main(const std::vector<std::string>& args)
         }
     }
 
+    std::string error;
+    if (!validate_output_paths({}, {}, error)) {
+        std::cerr << "error: " << error << "\n";
+        return 2;
+    }
     SessionConfig config;
     config.command = "monitor";
     config.mode = "live hardware view";

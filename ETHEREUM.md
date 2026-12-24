@@ -6,7 +6,7 @@
 vanity-generator ethereum 0xAbC --case-sensitive --output vanity.secret --hide-secret
 ```
 
-The program appends the result, including the private key, to `vanity.secret`. Use a private, writable location. **If the file write fails, the program prints the secrets to the console even with `--hide-secret`.**
+The program appends the result, including the private key, to `vanity.secret`. Use a private, writable location. If the file write fails, the search stops with an error and the secret stays off the console.
 
 Run `vanity-generator help ethereum` or `vanity-generator eth --help` for the full option list.
 
@@ -60,7 +60,7 @@ vanity-generator eth --mode mnemonic --words 24 --ask-passphrase --prefix 0xab -
 | `--force` | Allow `--opencl` when CUDA is available or missing on NVIDIA |
 | `--threads <n>` | Select the CPU thread count for generating starting keys in key mode. The default uses all available threads. |
 | `--output <file>` | Append results and secrets to a file in plain text. |
-| `--hide-secret` | Hide secrets on the console after a successful save. Requires `--output`. |
+| `--hide-secret` | Keep secrets off the console. Requires `--output`. |
 | `--no-gpu-sweep` | Skip the final CUDA memory sweep in mnemonic mode. See [SECURITY.md](SECURITY.md) |
 
 The [dashboard options](README.md#display-options) include `--duration` for a time limit and `--log` for a telemetry CSV. Press `q` or `Ctrl+C` to stop.

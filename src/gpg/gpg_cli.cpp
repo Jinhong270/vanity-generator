@@ -4,6 +4,8 @@
 #include <ctime>
 #include <ostream>
 
+#include "../common/ui_options.h"
+
 namespace {
 
 bool parse_uint(const std::string& s, uint64_t& out)
@@ -147,7 +149,7 @@ bool parse_options(const std::vector<std::string>& args, Options& options, std::
     for (size_t i = 1; i < args.size(); ++i) {
         const std::string& arg = args[i];
         auto take = [&](std::string& target) -> bool {
-            if (i + 1 >= args.size()) {
+            if (!has_option_value(args, i)) {
                 error = "missing value for " + arg;
                 return false;
             }
@@ -175,6 +177,10 @@ bool parse_options(const std::vector<std::string>& args, Options& options, std::
                 return false;
             }
         } else if (arg == "--output") {
+            if (!options.output.empty()) {
+                error = "--output was specified more than once";
+                return false;
+            }
             if (!take(options.output)) {
                 return false;
             }
@@ -267,7 +273,7 @@ bool parse_options(const std::vector<std::string>& args, Options& options, std::
         error = "the user ID must be between 1 and 1000 bytes";
         return false;
     }
-    return true;
+    return validate_output_paths(options.output, {}, error);
 }
 
 void print_gpg_usage(std::ostream& out)

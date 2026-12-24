@@ -65,6 +65,13 @@ bool emit_result(Session& session, const OnionOptions& options, uint32_t index, 
     std::string directory;
     std::string error;
     const bool saved = onion_save_key(options.output, address, secret_file, pub, directory, error);
+    secure_wipe(prefix.data(), prefix.size());
+    secure_wipe(secret_file.data(), secret_file.size());
+    secure_scrub_stack();
+    if (!saved) {
+        session.warn("error: " + error);
+        return false;
+    }
 
     SecureString text;
     text.reserve(512);
@@ -72,24 +79,13 @@ bool emit_result(Session& session, const OnionOptions& options, uint32_t index, 
     text += std::to_string(index);
     text += " ===\naddress     : ";
     text += address;
-    text += ".onion\n";
-    if (saved) {
-        text += "saved to    : ";
-        text += directory;
-        text += '\n';
-    } else {
-        session.warn("error: " + error + "; the key is printed below instead");
-        text += "key file    : hs_ed25519_secret_key (base64, decode it into a file with that name)\n";
-        text += onion_base64(secret_file);
-        text += '\n';
-    }
+    text += ".onion\nsaved to    : ";
+    text += directory;
+    text += '\n';
     session.print(text);
     session.add_match(address + ".onion");
     secure_clear(text);
-    secure_wipe(prefix.data(), prefix.size());
-    secure_wipe(secret_file.data(), secret_file.size());
-    secure_scrub_stack();
-    return saved;
+    return true;
 }
 
 void seed_lane(uint8_t* scalar, uint32_t* point)
@@ -147,7 +143,7 @@ int run_search(const OnionOptions& options, const OnionPattern& pattern, GpuBack
         const double elapsed_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - launch_start).count();
         session.add_work(static_cast<double>(collect_key_hits(steps_result, batches, kOnionBatch, hit_threads)));
         for (uint32_t t : hit_threads) {
-            if (found >= options.count) {
+            if (failed || found >= options.count) {
                 break;
             }
             uint8_t scalar[32];
@@ -162,15 +158,18 @@ int run_search(const OnionOptions& options, const OnionPattern& pattern, GpuBack
                 }
             }
             if (!address.empty()) {
-                ++found;
-                emit_result(session, options, found, address, scalar, pub);
+                if (emit_result(session, options, found + 1, address, scalar, pub)) {
+                    ++found;
+                } else {
+                    failed = true;
+                }
             } else {
                 session.warn("warning: discarded a GPU result that failed CPU verification");
             }
             secure_wipe(scalar, sizeof(scalar));
         }
         global_steps += steps;
-        if (found >= options.count || stop_requested()) {
+        if (failed || found >= options.count || stop_requested()) {
             break;
         }
         if (!hit_threads.empty()) {

@@ -3,6 +3,7 @@ import getpass
 import hashlib
 import hmac
 import sys
+import warnings
 
 WORDS = (
     "abandon ability able about above absent absorb abstract absurd abuse access accident "
@@ -298,7 +299,14 @@ def derive_key(phrase, passphrase):
 
 
 def read_value(prompt, visible):
-    return input(prompt) if visible else getpass.getpass(prompt)
+    if visible:
+        return input(prompt)
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            return getpass.getpass(prompt)
+    except (EOFError, OSError, getpass.GetPassWarning):
+        sys.exit("error: cannot read hidden input from this terminal")
 
 
 def parse_private_key(text):

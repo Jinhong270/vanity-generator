@@ -113,6 +113,16 @@ std::string canonical_command(const std::string& name)
 int run(std::vector<std::string>& args)
 {
     for (size_t i = 1; i < args.size(); ++i) {
+        for (unsigned char c : args[i]) {
+            if (c < 0x20 || c == 0x7F) {
+                std::cerr << "error: command-line arguments cannot contain control characters\n";
+                return 2;
+            }
+        }
+        if (args[i] == "--passphrase") {
+            ++i;
+            continue;
+        }
         if (args[i] == "--version" || args[i] == "-V") {
             print_version(std::cout);
             return 0;
@@ -162,7 +172,7 @@ int run(std::vector<std::string>& args)
         } else if (topic == "monitor") {
             print_monitor_usage(std::cout);
         } else {
-            std::cerr << "error: unknown command: " << args[command_index + 1] << "\n\n";
+            std::cerr << "error: unknown help topic\n\n";
             print_main_usage(std::cerr);
             return 2;
         }
@@ -199,7 +209,7 @@ int run(std::vector<std::string>& args)
             result = monitor_main(sub);
         }
     } else {
-        std::cerr << "error: unknown command: " << command << "\n\n";
+        std::cerr << "error: unknown command\n\n";
         print_main_usage(std::cerr);
     }
     for (std::string& item : sub) {

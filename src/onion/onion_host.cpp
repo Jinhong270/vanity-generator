@@ -6,6 +6,8 @@
 #include <filesystem>
 #include <system_error>
 
+#include "../common/format.h"
+
 namespace {
 
 constexpr char kAlphabet[] = "abcdefghijklmnopqrstuvwxyz234567";
@@ -13,7 +15,6 @@ constexpr char kChecksumLabel[] = ".onion checksum";
 constexpr size_t kChecksumLabelSize = 15;
 constexpr char kSecretHeader[32] = "== ed25519v1-secret: type0 ==";
 constexpr char kPublicHeader[32] = "== ed25519v1-public: type0 ==";
-constexpr char kBase64Alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 int base32_value(char c)
 {
@@ -81,8 +82,7 @@ std::string join_path(const std::string& base, const std::string& name)
     if (base.empty()) {
         return name;
     }
-    const char last = base.back();
-    if (last == '/' || last == '\\') {
+    if (base.back() == '/' || base.back() == std::filesystem::path::preferred_separator) {
         return base + name;
     }
     return base + "/" + name;
@@ -399,38 +399,23 @@ SecureBytes onion_public_key_file(const Ed25519Public& pub)
     return out;
 }
 
-SecureString onion_base64(const SecureBytes& data)
-{
-    SecureString out;
-    out.reserve((data.size() + 2) / 3 * 4);
-    for (size_t i = 0; i < data.size(); i += 3) {
-        uint32_t v = static_cast<uint32_t>(data[i]) << 16;
-        if (i + 1 < data.size()) {
-            v |= static_cast<uint32_t>(data[i + 1]) << 8;
-        }
-        if (i + 2 < data.size()) {
-            v |= data[i + 2];
-        }
-        out.push_back(kBase64Alphabet[(v >> 18) & 63]);
-        out.push_back(kBase64Alphabet[(v >> 12) & 63]);
-        out.push_back(i + 1 < data.size() ? kBase64Alphabet[(v >> 6) & 63] : '=');
-        out.push_back(i + 2 < data.size() ? kBase64Alphabet[v & 63] : '=');
-    }
-    return out;
-}
-
 bool onion_prepare_output(const std::string& base, std::string& error)
 {
     if (!create_private_directory(base, false, error)) {
         return false;
     }
-    const std::string probe = join_path(base, ".write-test");
-    if (!append_private_file(probe, "x", 1, error)) {
+    uint8_t nonce[16];
+    secure_random(nonce, sizeof(nonce));
+    const std::string probe = join_path(base, ".write-test-" + to_hex(nonce, sizeof(nonce)));
+    if (!create_private_file(probe, "x", 1, error)) {
         error = "cannot write to the output directory";
         return false;
     }
-    std::error_code ignored;
-    std::filesystem::remove(std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(probe.data()), probe.size())), ignored);
+    std::error_code ec;
+    if (!std::filesystem::remove(std::filesystem::path(std::u8string(probe.begin(), probe.end())), ec)) {
+        error = "cannot remove the write test file from the output directory";
+        return false;
+    }
     return true;
 }
 
@@ -446,7 +431,7 @@ bool onion_save_key(const std::string& base, const std::string& address, const S
     const std::string secret_path = join_path(directory, "hs_ed25519_secret_key");
     const std::string public_path = join_path(directory, "hs_ed25519_public_key");
     const std::string hostname_path = join_path(directory, "hostname");
-    return append_private_file(secret_path, reinterpret_cast<const char*>(secret_file.data()), secret_file.size(), error) &&
-           append_private_file(public_path, reinterpret_cast<const char*>(public_file.data()), public_file.size(), error) &&
-           append_private_file(hostname_path, hostname.data(), hostname.size(), error);
+    return create_private_file(secret_path, reinterpret_cast<const char*>(secret_file.data()), secret_file.size(), error) &&
+           create_private_file(public_path, reinterpret_cast<const char*>(public_file.data()), public_file.size(), error) &&
+           create_private_file(hostname_path, hostname.data(), hostname.size(), error);
 }

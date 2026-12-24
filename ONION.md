@@ -73,7 +73,7 @@ The folder of a match contains the three files that Tor keeps in a `HiddenServic
 | `hs_ed25519_public_key` | 64 bytes: the 32 byte header `== ed25519v1-public: type0 ==`, then the 32 byte public key |
 | `hostname` | the address followed by a newline |
 
-Directories are created with mode `0700` and files with mode `0600` on Linux; on Windows they get an access list that only contains your user account. A match folder that already exists is never touched: saving fails instead of reusing it. Only if the files cannot be written, the secret key file is printed as base64 so that the result is not lost.
+The program creates directories with mode `0700` and files with mode `0600` on Linux. On Windows the access list contains only your user account. Each match needs a new folder and three new files. If a write fails, the search stops with an error and never prints the secret key. Check for an incomplete folder before using any output from a failed run.
 
 There is no seed or recovery phrase for an onion key. The `hs_ed25519_secret_key` file is the key: back it up, and treat anyone who can read it as the owner of the address.
 

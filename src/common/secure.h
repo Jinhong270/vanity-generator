@@ -72,7 +72,8 @@ using SecureString = std::basic_string<char, std::char_traits<char>, SecureAlloc
 template <typename String>
 void secure_clear(String& text)
 {
-    secure_wipe(&text[0], text.capacity() + 1);
+    text.resize(text.capacity());
+    secure_wipe(text.data(), text.size() * sizeof(typename String::value_type));
     text.clear();
 }
 

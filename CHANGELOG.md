@@ -3,6 +3,17 @@
 All notable changes to this project are listed here. The project follows [Semantic Versioning](https://semver.org/).
 `vanity-generator --version` prints the version of the binary.
 
+## 1.7.1 - 2026-12-24
+
+### Security
+
+- Ethereum, TRON, OpenPGP and onion searches now stop on a failed export without printing the secret or counting the unsaved result.
+- OpenPGP exports each generated key at most once per search, even when several creation times match. Earlier multi-result exports could contain the same key under different fingerprints.
+- Private files require a single regular file owned by the current user with private permissions. Output and telemetry paths must be separate. Onion exports create each file exclusively and leave existing `.write-test` files untouched.
+- Interactive passphrase prompts stop if echo cannot be disabled. The CLI rejects ambiguous output and passphrase options and avoids repeating an inline passphrase in errors.
+- Ethereum and TRON use wipe-on-free memory for mnemonic parameters. CUDA clears the entropy and parameter buffers after each batch, including on error paths, and reports cleanup failures.
+- GPU monitoring restricts helper paths and handle inheritance on Windows and enforces time and output limits on both platforms.
+
 ## 1.7.0 - 2026-12-24
 
 ### Added

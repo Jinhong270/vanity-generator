@@ -2,7 +2,7 @@
 
 GPU-accelerated vanity generator for **OpenPGP (GnuPG) keys**, **Ethereum addresses**, **TRON addresses**, **Solana addresses**, **TON addresses** and **Tor onion addresses**, with a live dashboard that shows search speed, board power, GPU voltage and energy efficiency. Command line only. Supports CUDA on NVIDIA GPUs and OpenCL on GPUs from AMD, Intel, NVIDIA and other vendors.
 
-Current version **v1.7.0**. Run `vanity-generator --version` to check your build. See [CHANGELOG.md](CHANGELOG.md) for the version history.
+Current version **v1.7.1**. Run `vanity-generator --version` to check your build. See [CHANGELOG.md](CHANGELOG.md) for the version history.
 
 Each of the seven commands has its own help.
 
@@ -32,6 +32,8 @@ vanity-generator --version       print the version
 Aliases also work with help. Try `vanity-generator help ethereum` or `vanity-generator tor --help`.
 
 ## Quick start
+
+Use a trusted local directory and let the program create separate files for keys and telemetry. It only appends to private, single-link files owned by your account. A failed export stops the search with an error and keeps the unsaved secret off the console. Use `--hide-secret` to suppress secrets on successful exports too.
 
 ```
 vanity-generator ethereum 0xAbC --output vanity.secret --hide-secret
@@ -90,7 +92,7 @@ In an interactive terminal the generators draw a live panel under their output i
 Example of the overview (the numbers are made up, the layout is real):
 
 ```
- vanity-generator v1.7.0 · eth · private key                              00:04:12  ● RUNNING
+ vanity-generator v1.7.1 · eth · private key                              00:04:12  ● RUNNING
  NVIDIA GeForce RTX 5090 · CUDA sm_120 · 170 SM · 32 GB · PCIe Gen5 x16 · driver 581.42
  ───────────────────────────────────────────────────────────────────────────────────────────────
  SPEED       1.84 GH/s    ▅▆▇██▇▇██▇█▇▇▇█████▇██▇██▇██  avg 1.82 GH/s · peak 1.91 GH/s
@@ -237,15 +239,19 @@ python tests/solana.py --backend fallback
 python tests/ton.py --backend cuda
 python tests/ton.py --backend opencl
 python tests/ton.py --backend fallback
+python tests/security.py --backend cuda
+python tests/security.py --backend opencl
 ```
 
 Use `cuda` for the NVIDIA default, `opencl` for forced OpenCL and `fallback` on a GPU without CUDA support. Use `--device <n>` or `--executable <path>` to change the defaults.
 
-Run the lane scheduling, CPU arithmetic, Ed25519 and Base58 regression tests from a Developer PowerShell session. Leave assertions enabled.
+Run the lane scheduling, CPU arithmetic, Ed25519, Base58 and private file regression tests from a Developer PowerShell session. Leave assertions enabled.
 
 ```powershell
 cl /std:c++20 /EHsc /utf-8 /O2 tests\compute.cpp src\gpg\ed25519.cpp src\common\hash.cpp src\common\secure.cpp /Fe:x64\compute-tests.exe /Fo:x64\
 .\x64\compute-tests.exe
+cl /std:c++20 /EHsc /utf-8 /O2 tests\security.cpp src\common\secure.cpp /Fe:x64\security-tests.exe /Fo:x64\
+.\x64\security-tests.exe
 ```
 
 ### Comparing two builds
@@ -393,7 +399,7 @@ An OpenPGP v4 fingerprint is the SHA-1 of the public key packet, and that packet
 
 1. The CPU generates fresh random Ed25519 keys.
 2. For every public key the GPU hashes every creation time between `--from` and `--to` and compares the fingerprint with your pattern.
-3. Every hit is verified again on the CPU and written out as an armored private key that GnuPG can import.
+3. The CPU verifies the fingerprint before writing an armored private key that GnuPG can import. Each key is exported once, even when multiple creation times match.
 
 The creation time is embedded in the exported key and is part of the fingerprint. If it is changed later, the fingerprint changes too.
 

@@ -190,19 +190,19 @@ bool emit_result(Session& session, const Options& options, uint32_t index, const
     text += std::to_string(created);
     text += ")\n";
 
-    bool saved = false;
     if (!options.output.empty()) {
         std::string error;
-        saved = append_private_file(options.output, armored, error);
-        if (saved) {
-            text += "saved to    : ";
-            text += options.output;
-            text += '\n';
-        } else {
-            session.warn("error: " + error + "; the private key is printed below instead");
+        if (!append_private_file(options.output, armored, error)) {
+            session.warn("error: " + error);
+            secure_clear(armored);
+            secure_scrub_stack();
+            return false;
         }
+        text += "saved to    : ";
+        text += options.output;
+        text += '\n';
     }
-    if (!saved || !options.hide_secret) {
+    if (!options.hide_secret) {
         const SecureString seed_hex = to_hex_secret(seed.data(), seed.size(), false);
         text += "private key : ";
         text += seed_hex;
@@ -214,7 +214,7 @@ bool emit_result(Session& session, const Options& options, uint32_t index, const
     secure_clear(text);
     secure_clear(armored);
     secure_scrub_stack();
-    return saved || options.output.empty();
+    return true;
 }
 
 void report_secret_memory(Session& session)
@@ -343,15 +343,17 @@ int gpg_main(const std::vector<std::string>& args)
             memory_reported = true;
             report_secret_memory(session);
         }
-        for (uint64_t offset = 0; offset < window && !stop_requested() && found < options.count; offset += chunk) {
+        std::vector<bool> exported(keys_per_launch, false);
+        uint32_t remaining = keys_per_launch;
+        for (uint64_t offset = 0; offset < window && remaining && !stop_requested() && found < options.count && !failed; offset += chunk) {
             session.wait_if_paused();
             if (stop_requested()) {
                 break;
             }
             const uint64_t span = std::min<uint64_t>(chunk, window - offset);
+            const uint32_t first = options.from_time + static_cast<uint32_t>(offset);
             uint32_t total_hits = 0;
-            if (!gpu.run_gpg(batch.words, keys_per_launch, options.from_time + static_cast<uint32_t>(offset), span, pattern.target, hits,
-                         total_hits, error)) {
+            if (!gpu.run_gpg(batch.words, keys_per_launch, first, span, pattern.target, hits, total_hits, error)) {
                 session.warn("error: " + error);
                 failed = true;
                 break;
@@ -361,7 +363,7 @@ int gpg_main(const std::vector<std::string>& args)
                 if (found >= options.count) {
                     break;
                 }
-                if (hit.key >= keys_per_launch) {
+                if (hit.key >= keys_per_launch || hit.timestamp < first || hit.timestamp - first >= span || exported[hit.key]) {
                     continue;
                 }
                 const Ed25519Public& pub = batch.publics[hit.key];
@@ -370,8 +372,14 @@ int gpg_main(const std::vector<std::string>& args)
                     session.warn("warning: discarded a GPU result that failed CPU verification");
                     continue;
                 }
+                if (!emit_result(session, options, found + 1, batch.seeds[hit.key], pub, hit.timestamp, fingerprint)) {
+                    failed = true;
+                    break;
+                }
+                exported[hit.key] = true;
+                --remaining;
+                secure_wipe(batch.seeds[hit.key].data(), batch.seeds[hit.key].size());
                 ++found;
-                emit_result(session, options, found, batch.seeds[hit.key], pub, hit.timestamp, fingerprint);
             }
         }
         keys_done += keys_per_launch;
