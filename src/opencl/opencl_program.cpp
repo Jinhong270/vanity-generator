@@ -25,6 +25,9 @@ bool search_source(GpuTask task, std::string& source, std::string& error)
 {
     source = "#define VG_MAX_HITS " + std::to_string(kOpenClMaxHits) + "\n";
     std::vector<const char*> parts{"VG_COMMON"};
+    if (task != GpuTask::Gpg) {
+        parts.push_back("VG_UINT256");
+    }
     if (task == GpuTask::Gpg) {
         source += "#define VG_GPG 1\n";
         parts.push_back("VG_SHA1");
@@ -79,6 +82,9 @@ cl_kernel build_search_kernel(cl_context context, cl_device_id device, GpuTask t
     }
     cl_kernel kernel = nullptr;
     status = api.clBuildProgram(program, 1, &device, "-cl-std=CL1.2", nullptr, nullptr);
+    if (status == CL_BUILD_PROGRAM_FAILURE) {
+        status = api.clBuildProgram(program, 1, &device, "-cl-std=CL1.2 -DVG_PORTABLE=1", nullptr, nullptr);
+    }
     if (!cl_check(status, "kernel build", error)) {
         size_t size = 0;
         if (api.clGetProgramBuildInfo(program, device, CL_PROGRAM_BUILD_LOG, 0, nullptr, &size) == CL_SUCCESS && size > 1) {

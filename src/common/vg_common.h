@@ -6,7 +6,11 @@ typedef ulong uint64_t;
 #define VG_IN(type) const type
 #define VG_HOST_DEVICE static inline
 #define VG_NOINLINE static
+#if defined(VG_PORTABLE)
 #define VG_UNROLL
+#else
+#define VG_UNROLL _Pragma("unroll")
+#endif
 #else
 #pragma once
 

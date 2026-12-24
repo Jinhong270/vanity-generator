@@ -5,36 +5,57 @@
 #include "../onion/fe25519.h"
 #endif
 
-enum { kEd25519TableWords = 64 * 16 * 32 };
+#if defined(__OPENCL_C_VERSION__)
+#define VG_ED_TABLE __constant
+#else
+#define VG_ED_TABLE
+#endif
+
+enum {
+    kEd25519Windows = 64,
+    kEd25519Entries = 8,
+    kEd25519EntryWords = 3 * 8,
+    kEd25519TableWords = kEd25519Windows * kEd25519Entries * kEd25519EntryWords
+};
 
 typedef struct Ed25519Point {
     F25519 x, y, z, t;
 } Ed25519Point;
 
-VG_HOST_DEVICE void ed25519_add_cached(Ed25519Point* p, VG_GLOBAL const uint32_t* row, uint32_t digit)
+VG_HOST_DEVICE void ed25519_swap(F25519* a, F25519* b, uint32_t mask)
 {
-    F25519 q[4];
     VG_UNROLL
-    for (int i = 0; i < 4; ++i) {
-        q[i] = f25519_from_u32(0);
+    for (int i = 0; i < 8; ++i) {
+        const uint32_t t = (a->v[i] ^ b->v[i]) & mask;
+        a->v[i] ^= t;
+        b->v[i] ^= t;
     }
-    for (uint32_t j = 0; j < 16; ++j) {
-        const uint32_t mask = 0u - (uint32_t)(digit == j);
+}
+
+VG_HOST_DEVICE void ed25519_add_cached(Ed25519Point* p, VG_ED_TABLE const uint32_t* row, uint32_t digit, uint32_t negative)
+{
+    F25519 q[3];
+    q[0] = q[1] = f25519_from_u32((uint32_t)(digit == 0));
+    q[2] = f25519_from_u32(0);
+    for (uint32_t j = 0; j < kEd25519Entries; ++j) {
+        const uint32_t mask = 0u - (uint32_t)(digit == j + 1);
         VG_UNROLL
-        for (int i = 0; i < 32; ++i) {
-            q[i / 8].v[i % 8] |= row[j * 32 + i] & mask;
+        for (int i = 0; i < kEd25519EntryWords; ++i) {
+            q[i / 8].v[i % 8] |= row[j * kEd25519EntryWords + i] & mask;
         }
     }
+    ed25519_swap(&q[0], &q[1], negative);
     F25519 a, b, c, d, e, f, g, h;
     f25519_sub(&a, p->y, p->x);
     f25519_mul(&a, a, q[0]);
     f25519_add(&b, p->y, p->x);
     f25519_mul(&b, b, q[1]);
     f25519_mul(&c, p->t, q[2]);
-    f25519_mul(&d, p->z, q[3]);
+    f25519_add(&d, p->z, p->z);
     f25519_sub(&e, b, a);
     f25519_sub(&f, d, c);
     f25519_add(&g, d, c);
+    ed25519_swap(&f, &g, negative);
     f25519_add(&h, b, a);
     f25519_mul(&p->x, e, f);
     f25519_mul(&p->y, g, h);
@@ -42,7 +63,7 @@ VG_HOST_DEVICE void ed25519_add_cached(Ed25519Point* p, VG_GLOBAL const uint32_t
     f25519_mul(&p->t, e, h);
 }
 
-VG_NOINLINE F25519 ed25519_public_key(const uint8_t* seed, VG_GLOBAL const uint32_t* table)
+VG_NOINLINE F25519 ed25519_public_key(const uint8_t* seed, VG_ED_TABLE const uint32_t* table)
 {
     uint8_t hash[64];
     sha512_hash_bytes(seed, 32, hash);
@@ -51,9 +72,13 @@ VG_NOINLINE F25519 ed25519_public_key(const uint8_t* seed, VG_GLOBAL const uint3
     Ed25519Point p;
     p.x = p.t = f25519_from_u32(0);
     p.y = p.z = f25519_from_u32(1);
-    for (int i = 0; i < 64; ++i) {
-        const uint32_t digit = (hash[i / 2] >> (4 * (i % 2))) & 15u;
-        ed25519_add_cached(&p, table + i * 16 * 32, digit);
+    uint32_t carry = 0;
+    for (int i = 0; i < kEd25519Windows; ++i) {
+        const uint32_t value = ((hash[i / 2] >> (4 * (i % 2))) & 15u) + carry;
+        carry = ((value + 8) >> 4) & (uint32_t)(i + 1 < kEd25519Windows);
+        const uint32_t negative = 0u - carry;
+        const uint32_t digit = (value & ~negative) | ((16u - value) & negative);
+        ed25519_add_cached(&p, table + i * kEd25519Entries * kEd25519EntryWords, digit, negative);
     }
     F25519 inverse, x, y;
     f25519_inv(&inverse, p.z);

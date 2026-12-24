@@ -14,20 +14,30 @@ VG_HOST_DEVICE uint32_t keccak_bswap32(uint32_t x)
     return (x << 24) | ((x & 0xFF00u) << 8) | ((x >> 8) & 0xFF00u) | (x >> 24);
 }
 
+#if defined(__OPENCL_C_VERSION__)
+__constant
+#elif defined(__CUDA_ARCH__)
+static __device__ __constant__
+#else
+static constexpr
+#endif
+uint64_t kKeccakRounds[24] = {
+    0x0000000000000001ull, 0x0000000000008082ull, 0x800000000000808aull, 0x8000000080008000ull,
+    0x000000000000808bull, 0x0000000080000001ull, 0x8000000080008081ull, 0x8000000000008009ull,
+    0x000000000000008aull, 0x0000000000000088ull, 0x0000000080008009ull, 0x000000008000000aull,
+    0x000000008000808bull, 0x800000000000008bull, 0x8000000000008089ull, 0x8000000000008003ull,
+    0x8000000000008002ull, 0x8000000000000080ull, 0x000000000000800aull, 0x800000008000000aull,
+    0x8000000080008081ull, 0x8000000000008080ull, 0x0000000080000001ull, 0x8000000080008008ull
+};
+
 VG_HOST_DEVICE void keccak_f1600(uint64_t s[25])
 {
-    const uint64_t rc[24] = {
-        0x0000000000000001ull, 0x0000000000008082ull, 0x800000000000808aull, 0x8000000080008000ull,
-        0x000000000000808bull, 0x0000000080000001ull, 0x8000000080008081ull, 0x8000000000008009ull,
-        0x000000000000008aull, 0x0000000000000088ull, 0x0000000080008009ull, 0x000000008000000aull,
-        0x000000008000808bull, 0x800000000000008bull, 0x8000000000008089ull, 0x8000000000008003ull,
-        0x8000000000008002ull, 0x8000000000000080ull, 0x000000000000800aull, 0x800000008000000aull,
-        0x8000000080008081ull, 0x8000000000008080ull, 0x0000000080000001ull, 0x8000000080008008ull
-    };
     const int rotc[24] = {1, 3, 6, 10, 15, 21, 28, 36, 45, 55, 2, 14, 27, 41, 56, 8, 25, 43, 62, 18, 39, 61, 20, 44};
     const int piln[24] = {10, 7, 11, 17, 18, 3, 5, 16, 8, 21, 24, 4, 15, 23, 19, 13, 12, 2, 20, 14, 22, 9, 6, 1};
 
-    VG_UNROLL
+#if defined(__CUDA_ARCH__) || (defined(__OPENCL_C_VERSION__) && !defined(VG_PORTABLE))
+    _Pragma("unroll 2")
+#endif
     for (int round = 0; round < 24; ++round) {
         uint64_t bc[5];
         VG_UNROLL
@@ -61,7 +71,7 @@ VG_HOST_DEVICE void keccak_f1600(uint64_t s[25])
                 s[j + i] ^= (~bc[(i + 1) % 5]) & bc[(i + 2) % 5];
             }
         }
-        s[0] ^= rc[round];
+        s[0] ^= kKeccakRounds[round];
     }
 }
 

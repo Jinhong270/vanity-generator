@@ -7,6 +7,7 @@
 #include "../common/secure.h"
 #include "eth_host.h"
 #include "../common/gpu_backend.h"
+#include "../common/key_lanes.h"
 
 namespace {
 
@@ -267,17 +268,17 @@ bool eth_cpu_self_test(std::string& error)
            check_mnemonics(error) && check_key_search(error);
 }
 
-bool eth_gpu_key_self_test(GpuBackend& gpu, std::string& error)
+bool eth_gpu_key_self_test(GpuBackend& gpu, unsigned threads, std::string& error)
 {
     constexpr uint32_t kThreads = 256;
     for (const KeyVector& vector : kKeyVectors) {
         std::vector<uint32_t> points(static_cast<size_t>(kThreads) * 16);
-        for (uint32_t t = 0; t < kThreads; ++t) {
+        parallel_lanes(kThreads, threads, [&](size_t t) {
             uint8_t key[32];
             eth_random_key(key);
-            eth_public_point(key, &points[static_cast<size_t>(t) * 16]);
+            eth_public_point(key, &points[t * 16]);
             secure_wipe(key, sizeof(key));
-        }
+        });
         std::vector<uint8_t> start;
         eth_hex_decode(vector.start_hex, start);
         if (!eth_public_point(start.data(), &points[static_cast<size_t>(vector.thread) * 16])) {

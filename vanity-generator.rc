@@ -37,6 +37,7 @@ BEGIN
 END
 
 VG_COMMON RCDATA "src/common/vg_common.h"
+VG_UINT256 RCDATA "src/common/uint256.h"
 VG_SHA1 RCDATA "src/common/sha1_search.h"
 VG_SECP RCDATA "src/eth/secp256k1.h"
 VG_KECCAK RCDATA "src/eth/keccak.h"

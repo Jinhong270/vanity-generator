@@ -69,6 +69,20 @@ vanity-generator --opencl --force onion --prefix abc --output onion-keys
 - `--opencl --force` skips CUDA detection. An OpenCL GPU and all normal self-tests are still required. The program stops on a failed self-test.
 - `monitor` reads NVIDIA hardware sensors through NVML. OpenCL searches still show progress and speed without sensors. On NVIDIA, OpenCL telemetry is enabled only when the driver provides a matching PCI bus ID.
 
+## Measured performance
+
+We compared Windows Release builds against [the previous revision](https://github.com/Jinhong270/vanity-generator/commit/a8ed5839d3f97433f7f39e66f3b1177369a3b5f5) on the same NVIDIA GeForce RTX 5060 Ti. Each backend ran the same patterns with the old and new builds in alternating order.
+
+| Workload | CUDA | OpenCL |
+| --- | --- | --- |
+| Ethereum, TRON and onion key searches | Higher throughput and faster short searches | Higher throughput and faster short searches |
+| Solana and TON key searches | Higher throughput | Higher throughput |
+| BIP39 phrases for Ethereum, TRON, Solana and TON | Higher throughput | Higher throughput, especially for Ethereum and TRON |
+| Native TON phrases | Similar throughput | Higher throughput |
+| OpenPGP fingerprints | Faster short searches with similar sustained throughput | Higher throughput |
+
+Throughput measures completed work during a search. Short searches include startup, self-tests, export and shutdown after a warmup. Short Solana and TON searches on both backends and short OpenPGP searches on OpenCL showed no consistent timing improvement. First-use OpenCL compilation and results on other GPUs can vary. See [Comparing two builds](#comparing-two-builds) to reproduce the tests.
+
 ## Dashboard
 
 In an interactive terminal the generators draw a live panel under their output instead of a single progress line. The panel is redrawn in place, and every match is printed above it, so keys stay in the scrollback and never appear on the panel itself.
@@ -226,6 +240,25 @@ python tests/ton.py --backend fallback
 ```
 
 Use `cuda` for the NVIDIA default, `opencl` for forced OpenCL and `fallback` on a GPU without CUDA support. Use `--device <n>` or `--executable <path>` to change the defaults.
+
+Run the lane scheduling, CPU arithmetic, Ed25519 and Base58 regression tests from a Developer PowerShell session. Leave assertions enabled.
+
+```powershell
+cl /std:c++20 /EHsc /utf-8 /O2 tests\compute.cpp src\gpg\ed25519.cpp src\common\hash.cpp src\common\secure.cpp /Fe:x64\compute-tests.exe /Fo:x64\
+.\x64\compute-tests.exe
+```
+
+### Comparing two builds
+
+Use [tests/benchmark.py](tests/benchmark.py) with two Release executables built for the same GPU. Put the baseline first. By default the script runs both backends, alternates the order of the builds, and reports the median of three ten-second searches in CSV. Use `--backend cuda` or `--backend opencl` to select just one. Both builds must use the same device index on that backend.
+
+```powershell
+python tests/benchmark.py .\baseline.exe .\x64\Release\vanity-generator.exe --seconds 15 --runs 3
+python tests/benchmark.py .\baseline.exe .\x64\Release\vanity-generator.exe --backend opencl --case eth --case tron
+python tests/benchmark.py .\baseline.exe .\x64\Release\vanity-generator.exe --latency --runs 5
+```
+
+Throughput uses the application's average candidates per second, excluding initialization and startup tests. Native TON counts completed addresses, so use longer runs for that case. `--latency` measures elapsed milliseconds for a short search from process start through export and exit, after one warmup per build. The driver may spend extra time compiling OpenCL kernels on first use. A speedup above 1 means the candidate was faster. Keep the GPU idle between comparisons. Test keys go into temporary directories and are discarded.
 
 ## Ethereum addresses: `vanity-generator eth`
 

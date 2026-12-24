@@ -16,6 +16,12 @@
 namespace {
 
 constexpr size_t kPointBytes = 16 * sizeof(uint32_t);
+constexpr size_t kGroupSize = 128;
+
+constexpr size_t padded_size(size_t count)
+{
+    return ((count + kGroupSize - 1) / kGroupSize) * kGroupSize;
+}
 
 static_assert(sizeof(TonTarget) == 424 && sizeof(MnemonicParams) == 392 && sizeof(TonSeedState) == 256);
 static_assert(sizeof(Aff) == kPointBytes);
@@ -99,7 +105,7 @@ public:
             return false;
         }
         std::array<uint32_t, 1 + 2 * kOpenClMaxHits> out{};
-        const size_t grid[] = {static_cast<size_t>((span + 31) / 32), count};
+        const size_t grid[] = {padded_size((span + 31) / 32), count};
         if (!write(input_, keys.data(), words * sizeof(uint32_t), error) || !write(target_, &target, sizeof(target), error) ||
             !reset_counter(error) || !launch(grid, error, input_.mem, first, span, target_.mem, results_.mem) ||
             !read(out.data(), sizeof(out), error)) {
@@ -205,12 +211,12 @@ public:
             error = "invalid mnemonic batch";
             return false;
         }
-        const size_t grid[] = {count};
+        const size_t grid[] = {padded_size(count)};
         std::array<uint32_t, 1 + kOpenClMaxHits> out{};
         const bool ready = reset_counter(error) && (!tron || write(target_, tron, sizeof(*tron), error)) &&
                            write(input_, entropy, bytes, error) && write(params_, &params, sizeof(params), error);
-        const bool ran = ready && (tron ? launch(grid, error, input_.mem, params_.mem, words_.mem, table_.mem, results_.mem, target_.mem)
-                                        : launch(grid, error, input_.mem, params_.mem, words_.mem, table_.mem, results_.mem));
+        const bool ran = ready && (tron ? launch(grid, error, input_.mem, params_.mem, words_.mem, table_.mem, results_.mem, count, target_.mem)
+                                        : launch(grid, error, input_.mem, params_.mem, words_.mem, table_.mem, results_.mem, count));
         const cl_int entropy_status = zero(input_, 0, bytes);
         const cl_int params_status = zero(params_, 0, params_.bytes);
         if (!ran || !cl_check(entropy_status, "entropy wipe", error) || !cl_check(params_status, "parameter wipe", error) ||
@@ -280,8 +286,13 @@ private:
         if (!(cl_check(api_.clSetKernelArg(kernel, index++, sizeof(args), &args), "kernel argument", error) && ...)) {
             return false;
         }
-        return cl_check(api_.clEnqueueNDRangeKernel(queue_, kernel, N, nullptr, grid, nullptr, 0, nullptr, nullptr),
-                        "kernel launch", error);
+        const size_t local[] = {kernel == advance_ ? 32u : kGroupSize, 1u};
+        const bool aligned = info.nvidia && grid[0] % local[0] == 0;
+        cl_int status = api_.clEnqueueNDRangeKernel(queue_, kernel, N, nullptr, grid, aligned ? local : nullptr, 0, nullptr, nullptr);
+        if (aligned && (status == CL_INVALID_WORK_GROUP_SIZE || status == CL_INVALID_WORK_ITEM_SIZE || status == CL_OUT_OF_RESOURCES)) {
+            status = api_.clEnqueueNDRangeKernel(queue_, kernel, N, nullptr, grid, nullptr, 0, nullptr, nullptr);
+        }
+        return cl_check(status, "kernel launch", error);
     }
 
     bool ed25519_batch(const uint8_t* seeds, uint32_t count, const void* target, size_t target_size,
@@ -296,7 +307,7 @@ private:
             return false;
         }
         matches.resize(count);
-        const size_t grid[] = {task_ == GpuTask::TonMnemonic ? ((size_t(count) + 127) / 128) * 128 : count};
+        const size_t grid[] = {padded_size(count)};
         const bool ready = write(target_, target, target_size, error) && write(input_, seeds, bytes, error) &&
                            (!params || write(params_, params, sizeof(*params), error));
         bool ran = false;
@@ -316,9 +327,9 @@ private:
                     ran = ton_seed_rounds(stop, advance, cancelled) && (cancelled || ton_stage(kTonFinish));
                 }
             } else if (params) {
-                ran = launch(grid, error, input_.mem, table_.mem, target_.mem, results_.mem, params_.mem, words_.mem);
+                ran = launch(grid, error, input_.mem, table_.mem, target_.mem, results_.mem, params_.mem, words_.mem, count);
             } else {
-                ran = launch(grid, error, input_.mem, table_.mem, target_.mem, results_.mem);
+                ran = launch(grid, error, input_.mem, table_.mem, target_.mem, results_.mem, count);
             }
         }
         const cl_int input_status = zero(input_, 0, bytes);

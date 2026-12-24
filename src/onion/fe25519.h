@@ -1,7 +1,7 @@
 #if !defined(__OPENCL_C_VERSION__)
 #pragma once
 
-#include "../common/vg_common.h"
+#include "../common/uint256.h"
 #endif
 
 typedef struct F25519 {
@@ -37,117 +37,39 @@ VG_HOST_DEVICE void f25519_store(VG_GLOBAL uint32_t* p, VG_IN(F25519) a)
 
 VG_HOST_DEVICE void f25519_add(F25519* r, VG_IN(F25519) a, VG_IN(F25519) b)
 {
-    uint64_t c = 0;
-    VG_UNROLL
-    for (int i = 0; i < 8; ++i) {
-        c += (uint64_t)(a.v[i]) + b.v[i];
-        r->v[i] = (uint32_t)(c);
-        c >>= 32;
-    }
-    c *= 38u;
-    VG_UNROLL
-    for (int i = 0; i < 8; ++i) {
-        c += r->v[i];
-        r->v[i] = (uint32_t)(c);
-        c >>= 32;
-    }
-    r->v[0] += (uint32_t)(c) * 38u;
+    const uint32_t c = vg_add_256(r->v, a.v, b.v);
+    const F25519 fold = f25519_from_u32(c * 38u);
+    const uint32_t top = vg_add_256(r->v, r->v, fold.v);
+    r->v[0] += top * 38u;
 }
 
 VG_HOST_DEVICE void f25519_sub(F25519* r, VG_IN(F25519) a, VG_IN(F25519) b)
 {
-    uint64_t borrow = 0;
-    VG_UNROLL
-    for (int i = 0; i < 8; ++i) {
-        const uint64_t d = (uint64_t)(a.v[i]) - b.v[i] - borrow;
-        r->v[i] = (uint32_t)(d);
-        borrow = (d >> 32) & 1u;
-    }
-    uint64_t take = borrow * 38u;
-    VG_UNROLL
-    for (int i = 0; i < 8; ++i) {
-        const uint64_t d = (uint64_t)(r->v[i]) - take;
-        r->v[i] = (uint32_t)(d);
-        take = (d >> 32) & 1u;
-    }
-    r->v[0] -= (uint32_t)(take) * 38u;
+    const uint32_t c = vg_sub_256(r->v, a.v, b.v);
+    const F25519 fold = f25519_from_u32(c * 38u);
+    const uint32_t top = vg_sub_256(r->v, r->v, fold.v);
+    r->v[0] -= top * 38u;
 }
 
 VG_HOST_DEVICE void f25519_reduce(F25519* r, const uint32_t t[16])
 {
-    uint64_t c = 0;
-    VG_UNROLL
-    for (int i = 0; i < 8; ++i) {
-        c += (uint64_t)(t[i]) + (uint64_t)(t[8 + i]) * 38u;
-        r->v[i] = (uint32_t)(c);
-        c >>= 32;
-    }
-    c *= 38u;
-    VG_UNROLL
-    for (int i = 0; i < 8; ++i) {
-        c += r->v[i];
-        r->v[i] = (uint32_t)(c);
-        c >>= 32;
-    }
-    r->v[0] += (uint32_t)(c) * 38u;
+    const uint32_t c = vg_mul_add_word(r->v, t + 8, 38u, t);
+    const F25519 fold = f25519_from_u32(c * 38u);
+    const uint32_t top = vg_add_256(r->v, r->v, fold.v);
+    r->v[0] += top * 38u;
 }
 
 VG_HOST_DEVICE void f25519_mul(F25519* r, VG_IN(F25519) a, VG_IN(F25519) b)
 {
     uint32_t t[16];
-    VG_UNROLL
-    for (int i = 0; i < 16; ++i) {
-        t[i] = 0u;
-    }
-    VG_UNROLL
-    for (int i = 0; i < 8; ++i) {
-        uint64_t carry = 0;
-        VG_UNROLL
-        for (int j = 0; j < 8; ++j) {
-            const uint64_t cur = (uint64_t)(a.v[i]) * b.v[j] + t[i + j] + carry;
-            t[i + j] = (uint32_t)(cur);
-            carry = cur >> 32;
-        }
-        t[i + 8] = (uint32_t)(carry);
-    }
+    vg_mul_256(t, a.v, b.v);
     f25519_reduce(r, t);
 }
 
 VG_HOST_DEVICE void f25519_sqr(F25519* r, VG_IN(F25519) a)
 {
     uint32_t t[16];
-    VG_UNROLL
-    for (int i = 0; i < 16; ++i) {
-        t[i] = 0u;
-    }
-    VG_UNROLL
-    for (int i = 0; i < 7; ++i) {
-        uint64_t carry = 0;
-        VG_UNROLL
-        for (int j = i + 1; j < 8; ++j) {
-            const uint64_t cur = (uint64_t)(a.v[i]) * a.v[j] + t[i + j] + carry;
-            t[i + j] = (uint32_t)(cur);
-            carry = cur >> 32;
-        }
-        t[i + 8] = (uint32_t)(carry);
-    }
-    uint32_t top = 0u;
-    VG_UNROLL
-    for (int i = 0; i < 16; ++i) {
-        const uint32_t next = t[i] >> 31;
-        t[i] = (t[i] << 1) | top;
-        top = next;
-    }
-    uint64_t c = 0;
-    VG_UNROLL
-    for (int i = 0; i < 8; ++i) {
-        c += (uint64_t)(a.v[i]) * a.v[i] + t[2 * i];
-        t[2 * i] = (uint32_t)(c);
-        c >>= 32;
-        c += t[2 * i + 1];
-        t[2 * i + 1] = (uint32_t)(c);
-        c >>= 32;
-    }
+    vg_square_256(t, a.v);
     f25519_reduce(r, t);
 }
 
@@ -191,21 +113,11 @@ VG_HOST_DEVICE void f25519_freeze(F25519* r, VG_IN(F25519) a)
     F25519 v = a;
     const uint32_t top = v.v[7] >> 31;
     v.v[7] &= 0x7FFFFFFFu;
-    uint64_t c = (uint64_t)(top) * 19u;
-    VG_UNROLL
-    for (int i = 0; i < 8; ++i) {
-        c += v.v[i];
-        v.v[i] = (uint32_t)(c);
-        c >>= 32;
-    }
+    const F25519 fold = f25519_from_u32(top * 19u);
+    const F25519 nineteen = f25519_from_u32(19u);
     F25519 t;
-    c = 19u;
-    VG_UNROLL
-    for (int i = 0; i < 8; ++i) {
-        c += v.v[i];
-        t.v[i] = (uint32_t)(c);
-        c >>= 32;
-    }
+    vg_add_256(v.v, v.v, fold.v);
+    vg_add_256(t.v, v.v, nineteen.v);
     const uint32_t mask = 0u - (t.v[7] >> 31);
     t.v[7] &= 0x7FFFFFFFu;
     VG_UNROLL

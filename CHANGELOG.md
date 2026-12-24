@@ -3,6 +3,14 @@
 All notable changes to this project are listed here. The project follows [Semantic Versioning](https://semver.org/).
 `vanity-generator --version` prints the version of the binary.
 
+## Unreleased
+
+### Performance
+
+- CUDA and OpenCL process more addresses per second in key and BIP39 searches. Short Ethereum, TRON and onion searches also finish sooner.
+- OpenCL improves sustained OpenPGP and native TON throughput. Short OpenPGP searches finish sooner on CUDA.
+- Added a [comparison tool](tests/benchmark.py) for throughput and end-to-end timing. See the [measured results](README.md#measured-performance) for the differences between modes.
+
 ## 1.7.0 - 2026-12-23
 
 ### Added
