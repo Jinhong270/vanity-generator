@@ -3,6 +3,8 @@
 #include <cctype>
 #include <ostream>
 
+#include "../common/ui_options.h"
+
 namespace {
 
 bool parse_number(const std::string& s, uint64_t& out)
@@ -118,7 +120,7 @@ bool parse_eth_options(std::vector<std::string>& args, EthOptions& options, std:
     for (size_t i = 1; i < args.size(); ++i) {
         const std::string& arg = args[i];
         auto take = [&](std::string& target) -> bool {
-            if (i + 1 >= args.size()) {
+            if (!has_option_value(args, i)) {
                 error = "missing value for " + arg;
                 return false;
             }
@@ -177,17 +179,26 @@ bool parse_eth_options(std::vector<std::string>& args, EthOptions& options, std:
             options.words = static_cast<uint32_t>(number);
             options.words_set = true;
         } else if (arg == "--passphrase") {
-            if (i + 1 >= args.size()) {
+            if (options.passphrase_set) {
+                error = "--passphrase was specified more than once";
+                return false;
+            }
+            if (!has_option_value(args, i, true)) {
                 error = "missing value for " + arg;
                 return false;
             }
             std::string& value = args[++i];
+            options.passphrase.reserve(256);
             options.passphrase.assign(value.data(), value.size());
             secure_clear(value);
             options.passphrase_set = true;
         } else if (arg == "--ask-passphrase") {
             options.ask_passphrase = true;
         } else if (arg == "--output") {
+            if (!options.output.empty()) {
+                error = "--output was specified more than once";
+                return false;
+            }
             if (!take(options.output)) {
                 return false;
             }
@@ -266,7 +277,7 @@ bool parse_eth_options(std::vector<std::string>& args, EthOptions& options, std:
         error = "--hide-secret requires --output";
         return false;
     }
-    return true;
+    return validate_output_paths(options.output, {}, error);
 }
 
 void print_eth_usage(std::ostream& out)

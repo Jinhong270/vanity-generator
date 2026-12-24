@@ -28,14 +28,6 @@ constexpr double kTargetLaunchMs = 250.0;
 constexpr uint32_t kMaxMnemonicBatch = 1u << 18;
 constexpr const char* kDerivationPath = "m/44'/60'/0'/0/0";
 
-struct ParamsWiper {
-    EthMnemonicParams& params;
-    ~ParamsWiper()
-    {
-        secure_wipe(&params, sizeof(params));
-    }
-};
-
 void handle_signal(int)
 {
     request_stop();
@@ -101,7 +93,6 @@ bool emit_result(Session& session, const EthOptions& options, bool passphrase_us
     text += std::to_string(index);
     text += " ===\n";
     text += info;
-    bool saved = false;
     if (!options.output.empty()) {
         SecureString file_text;
         file_text.reserve(info.size() + secrets.size() + 128);
@@ -112,16 +103,17 @@ bool emit_result(Session& session, const EthOptions& options, bool passphrase_us
         }
         file_text += '\n';
         std::string error;
-        saved = append_private_file(options.output, file_text, error);
-        if (saved) {
-            text += "saved to    : ";
-            text += options.output;
-            text += '\n';
-        } else {
-            session.warn("error: " + error + "; the secrets are printed below instead");
+        if (!append_private_file(options.output, file_text, error)) {
+            session.warn("error: " + error);
+            secure_clear(secrets);
+            secure_scrub_stack();
+            return false;
         }
+        text += "saved to    : ";
+        text += options.output;
+        text += '\n';
     }
-    if (!saved || !options.hide_secret) {
+    if (!options.hide_secret) {
         text += secrets;
         if (passphrase_used) {
             text += "passphrase  : the one you entered (not shown)\n";
@@ -132,7 +124,7 @@ bool emit_result(Session& session, const EthOptions& options, bool passphrase_us
     secure_clear(text);
     secure_clear(secrets);
     secure_scrub_stack();
-    return saved || options.output.empty();
+    return true;
 }
 
 void seed_thread(uint8_t* key, uint32_t* point)
@@ -194,7 +186,7 @@ int run_key_mode(const EthOptions& options, const Pattern& pattern, const EthTar
         const double elapsed_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - launch_start).count();
         session.add_work(static_cast<double>(collect_key_hits(steps_result, batches, kEthBatch, hit_threads)));
         for (uint32_t t : hit_threads) {
-            if (found >= options.count) {
+            if (failed || found >= options.count) {
                 break;
             }
             uint8_t key[32];
@@ -202,15 +194,18 @@ int run_key_mode(const EthOptions& options, const Pattern& pattern, const EthTar
             eth_key_add(key, (global_steps - seeded_at[t]) + steps_result[t]);
             EthAddress address;
             if (eth_address_from_key(key, address) && eth_address_matches(pattern, target, address)) {
-                ++found;
-                emit_result(session, options, false, found, address, key, nullptr);
+                if (emit_result(session, options, false, found + 1, address, key, nullptr)) {
+                    ++found;
+                } else {
+                    failed = true;
+                }
             } else {
                 session.warn("warning: discarded a GPU result that failed CPU verification");
             }
             secure_wipe(key, sizeof(key));
         }
         global_steps += steps;
-        if (found >= options.count || stop_requested()) {
+        if (failed || found >= options.count || stop_requested()) {
             break;
         }
         if (!hit_threads.empty()) {
@@ -242,16 +237,10 @@ int run_key_mode(const EthOptions& options, const Pattern& pattern, const EthTar
     return ((found > 0 || session.ended_by_duration()) && !failed) ? 0 : 1;
 }
 
-int run_mnemonic_mode(const EthOptions& options, const Pattern& pattern, const EthTarget& target, const SecureString& passphrase,
+int run_mnemonic_mode(const EthOptions& options, const Pattern& pattern, const EthMnemonicParams& params,
                       GpuBackend& gpu, Session& session)
 {
     std::string error;
-    EthMnemonicParams params;
-    ParamsWiper params_wiper{params};
-    if (!eth_make_mnemonic_params(options.words, passphrase, target, params, error)) {
-        std::cerr << "error: " << error << "\n";
-        return 2;
-    }
     if (!gpu.prepare_mnemonic(kMaxMnemonicBatch, params.entropy_len, error)) {
         std::cerr << "error: " << error << "\n";
         return 1;
@@ -262,7 +251,6 @@ int run_mnemonic_mode(const EthOptions& options, const Pattern& pattern, const E
     }
     announce_self_test(session);
 
-    const bool passphrase_used = !passphrase.empty();
     SecureBytes entropy(static_cast<size_t>(kMaxMnemonicBatch) * params.entropy_len);
     uint32_t count = gpu.info.nvidia ? std::min(4096u, gpu.info.key_lanes()) : 256u;
     uint32_t found = 0;
@@ -287,7 +275,7 @@ int run_mnemonic_mode(const EthOptions& options, const Pattern& pattern, const E
         const double elapsed_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - launch_start).count();
         session.add_work(static_cast<double>(count));
         for (uint32_t index : hits) {
-            if (found >= options.count) {
+            if (failed || found >= options.count) {
                 break;
             }
             if (index >= count) {
@@ -297,9 +285,12 @@ int run_mnemonic_mode(const EthOptions& options, const Pattern& pattern, const E
             uint8_t key[32];
             EthAddress address;
             if (eth_mnemonic_derive(&entropy[static_cast<size_t>(index) * params.entropy_len], params, phrase, key, address) &&
-                eth_address_matches(pattern, target, address)) {
-                ++found;
-                emit_result(session, options, passphrase_used, found, address, key, &phrase);
+                eth_address_matches(pattern, params.target, address)) {
+                if (emit_result(session, options, options.passphrase_set, found + 1, address, key, &phrase)) {
+                    ++found;
+                } else {
+                    failed = true;
+                }
             } else {
                 session.warn("warning: discarded a GPU result that failed CPU verification");
             }
@@ -348,6 +339,8 @@ int eth_main(std::vector<std::string>& args)
     }
     GpuBackend& gpu = *backend;
 
+    const EthTarget target = eth_make_target(pattern, options.case_sensitive);
+    std::vector<EthMnemonicParams, SecureAllocator<EthMnemonicParams>> params(options.mode == EthMode::Mnemonic ? 1 : 0);
     SecureString& passphrase = options.passphrase;
     if (options.mode == EthMode::Mnemonic) {
         if (options.ask_passphrase) {
@@ -359,13 +352,12 @@ int eth_main(std::vector<std::string>& args)
             std::cerr << "warning: a passphrase given on the command line may be stored in your shell history; "
                          "--ask-passphrase avoids that\n";
         }
-        EthMnemonicParams probe;
-        const bool probe_ok = eth_make_mnemonic_params(options.words, passphrase, eth_make_target(pattern, options.case_sensitive), probe, error);
-        secure_wipe(&probe, sizeof(probe));
-        if (!probe_ok) {
+        options.passphrase_set = !passphrase.empty();
+        if (!eth_make_mnemonic_params(options.words, passphrase, target, params.front(), error)) {
             std::cerr << "error: " << error << "\n";
             return 2;
         }
+        secure_clear(passphrase);
     }
 
     if (!secure_random_self_check()) {
@@ -381,7 +373,6 @@ int eth_main(std::vector<std::string>& args)
         return 1;
     }
 
-    const EthTarget target = eth_make_target(pattern, options.case_sensitive);
     const uint32_t case_letters = eth_case_letters(target);
     const double expected_attempts = std::ldexp(1.0, 4 * pattern.fixed_digits + static_cast<int>(case_letters));
 
@@ -390,7 +381,7 @@ int eth_main(std::vector<std::string>& args)
         if (options.mode == EthMode::Key) {
             std::printf("mode         : private key\n");
         } else {
-            std::printf("mode         : mnemonic, %u words, %s\n", options.words, passphrase.empty() ? "no passphrase" : "with passphrase");
+            std::printf("mode         : mnemonic, %u words, %s\n", options.words, options.passphrase_set ? "with passphrase" : "no passphrase");
             std::printf("path         : %s\n", kDerivationPath);
         }
         std::printf("pattern      : 0x%s\n", pattern.cased.c_str());
@@ -411,7 +402,7 @@ int eth_main(std::vector<std::string>& args)
         config.mode = "private key";
         config.unit = "addresses";
     } else {
-        config.mode = "mnemonic, " + std::to_string(options.words) + " words" + (passphrase.empty() ? "" : ", passphrase");
+        config.mode = "mnemonic, " + std::to_string(options.words) + " words" + (options.passphrase_set ? ", passphrase" : "");
         config.unit = "mnemonics";
         config.notes.push_back(std::string("derivation path ") + kDerivationPath);
     }
@@ -437,5 +428,5 @@ int eth_main(std::vector<std::string>& args)
     if (options.mode == EthMode::Key) {
         return run_key_mode(options, pattern, target, expected_attempts, gpu, session);
     }
-    return run_mnemonic_mode(options, pattern, target, passphrase, gpu, session);
+    return run_mnemonic_mode(options, pattern, params.front(), gpu, session);
 }

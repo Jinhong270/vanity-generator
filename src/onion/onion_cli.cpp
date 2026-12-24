@@ -2,6 +2,7 @@
 
 #include <ostream>
 
+#include "../common/ui_options.h"
 #include "onion_search.h"
 
 namespace {
@@ -93,10 +94,11 @@ bool compose_pattern(OnionOptions& options, std::string& error)
 
 bool parse_onion_options(std::vector<std::string>& args, OnionOptions& options, std::string& error)
 {
+    bool output_set = false;
     for (size_t i = 1; i < args.size(); ++i) {
         const std::string& arg = args[i];
         auto take = [&](std::string& target) -> bool {
-            if (i + 1 >= args.size()) {
+            if (!has_option_value(args, i)) {
                 error = "missing value for " + arg;
                 return false;
             }
@@ -133,9 +135,14 @@ bool parse_onion_options(std::vector<std::string>& args, OnionOptions& options, 
             }
             options.middle_at = static_cast<int>(number);
         } else if (arg == "--output") {
+            if (output_set) {
+                error = "--output was specified more than once";
+                return false;
+            }
             if (!take(options.output)) {
                 return false;
             }
+            output_set = true;
         } else if (arg == "--count") {
             if (!take(text)) {
                 return false;
@@ -184,7 +191,7 @@ bool parse_onion_options(std::vector<std::string>& args, OnionOptions& options, 
         error = "--output must not be empty";
         return false;
     }
-    return compose_pattern(options, error);
+    return compose_pattern(options, error) && validate_output_paths(options.output, {}, error, true);
 }
 
 void print_onion_usage(std::ostream& out)

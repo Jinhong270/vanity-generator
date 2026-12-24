@@ -1,60 +1,14 @@
 #include "ed25519_cli.h"
 
 #include <charconv>
-#include <filesystem>
-#include <string_view>
-
-#if defined(_WIN32)
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-#endif
 
 #include "ui_options.h"
-
-namespace {
-
-#if defined(_WIN32)
-bool safe_filename(const std::filesystem::path& file)
-{
-    auto name = file.filename().wstring();
-    if (name.empty() || name.back() == L'.' || name.back() == L' ' || name.find_first_of(L"<>:\"|?*") != name.npos) {
-        return false;
-    }
-    name = name.substr(0, name.find(L'.'));
-    while (!name.empty() && name.back() == L' ') {
-        name.pop_back();
-    }
-    for (auto& c : name) {
-        if (c >= L'a' && c <= L'z') {
-            c -= L'a' - L'A';
-        }
-    }
-    if (name.size() == 4 && (name.starts_with(L"COM") || name.starts_with(L"LPT"))) {
-        return std::wstring_view(L"0123456789\u00b9\u00b2\u00b3").find(name.back()) == name.npos;
-    }
-    return name != L"CON" && name != L"AUX" && name != L"PRN" && name != L"NUL" && name != L"CONIN$" && name != L"CONOUT$";
-}
-#endif
-
-bool same_file(const std::filesystem::path& first, const std::filesystem::path& second)
-{
-#if defined(_WIN32)
-    if (CompareStringOrdinal(first.c_str(), -1, second.c_str(), -1, TRUE) == CSTR_EQUAL) {
-        return true;
-    }
-#endif
-    std::error_code ec;
-    return first == second || std::filesystem::equivalent(first, second, ec);
-}
-
-}
 
 bool Ed25519Options::parse_option(std::vector<std::string>& args, size_t& i, uint32_t last_index, std::string& error)
 {
     const std::string& arg = args[i];
     auto take = [&](std::string& target) -> bool {
-        if (i + 1 >= args.size() || args[i + 1].empty() || args[i + 1].starts_with("--") || args[i + 1] == "-h") {
+        if (!has_option_value(args, i)) {
             error = "missing value for " + arg;
             return false;
         }
@@ -121,7 +75,7 @@ bool Ed25519Options::parse_option(std::vector<std::string>& args, size_t& i, uin
         words = text == "12" ? 12u : 24u;
         words_set = true;
     } else if (arg == "--passphrase") {
-        if (i + 1 >= args.size() || args[i + 1].starts_with("--") || args[i + 1] == "-h") {
+        if (!has_option_value(args, i, true)) {
             error = "missing value for --passphrase";
             return false;
         }
@@ -130,6 +84,7 @@ bool Ed25519Options::parse_option(std::vector<std::string>& args, size_t& i, uin
             return false;
         }
         std::string& value = args[++i];
+        passphrase.reserve(256);
         passphrase.assign(value.data(), value.size());
         secure_clear(value);
         passphrase_set = true;
@@ -257,45 +212,5 @@ bool Ed25519Options::validate(std::string& error) const
 
 bool Ed25519Options::validate_output(std::string& error) const
 {
-    namespace fs = std::filesystem;
-    std::vector<fs::path> paths;
-    const auto& log = global_ui_options().log_path;
-    for (const auto* name : {&output, &keypair, &log}) {
-        if (name->empty()) {
-            continue;
-        }
-        const fs::path file(std::u8string(name->begin(), name->end()));
-#if defined(_WIN32)
-        if (!safe_filename(file)) {
-            error = "choose an ordinary file for --output, --keypair and --log";
-            return false;
-        }
-#endif
-        std::error_code ec;
-        if (name == &keypair && fs::exists(file, ec)) {
-            error = "the keypair file already exists. Choose an unused path";
-            return false;
-        }
-        if (name != &log &&
-            (ec || (!file.parent_path().empty() && !fs::is_directory(file.parent_path(), ec)) || fs::is_directory(file, ec))) {
-            error = "invalid output path. Choose a file in an existing directory";
-            return false;
-        }
-        auto path = fs::absolute(file, ec);
-        if (!ec) {
-            path = fs::weakly_canonical(path, ec);
-        }
-        if (ec || path.empty()) {
-            error = "cannot resolve the output path";
-            return false;
-        }
-        for (const auto& other : paths) {
-            if (same_file(path, other)) {
-                error = "--output, --keypair and --log require separate files";
-                return false;
-            }
-        }
-        paths.push_back(path);
-    }
-    return true;
+    return validate_output_paths(output, keypair, error);
 }

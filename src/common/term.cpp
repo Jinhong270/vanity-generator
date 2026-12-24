@@ -149,8 +149,8 @@ void write_fd(int fd, std::string_view text)
     size_t done = 0;
     while (done < text.size()) {
         const ssize_t n = write(fd, text.data() + done, text.size() - done);
-        if (n < 0) {
-            if (errno == EINTR) {
+        if (n <= 0) {
+            if (n < 0 && errno == EINTR) {
                 continue;
             }
             return;

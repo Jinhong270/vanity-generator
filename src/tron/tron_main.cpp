@@ -27,14 +27,6 @@ constexpr double kTargetLaunchMs = 250.0;
 constexpr uint32_t kMaxMnemonicBatch = 1u << 18;
 constexpr const char* kDerivationPath = "m/44'/195'/0'/0/0";
 
-struct ParamsWiper {
-    EthMnemonicParams& params;
-    ~ParamsWiper()
-    {
-        secure_wipe(&params, sizeof(params));
-    }
-};
-
 void handle_signal(int)
 {
     request_stop();
@@ -105,7 +97,6 @@ bool emit_result(Session& session, const TronOptions& options, bool passphrase_u
     text += std::to_string(index);
     text += " ===\n";
     text += info;
-    bool saved = false;
     if (!options.output.empty()) {
         SecureString file_text;
         file_text.reserve(info.size() + secrets.size() + 128);
@@ -116,16 +107,17 @@ bool emit_result(Session& session, const TronOptions& options, bool passphrase_u
         }
         file_text += '\n';
         std::string error;
-        saved = append_private_file(options.output, file_text, error);
-        if (saved) {
-            text += "saved to    : ";
-            text += options.output;
-            text += '\n';
-        } else {
-            session.warn("error: " + error + "; the secrets are printed below instead");
+        if (!append_private_file(options.output, file_text, error)) {
+            session.warn("error: " + error);
+            secure_clear(secrets);
+            secure_scrub_stack();
+            return false;
         }
+        text += "saved to    : ";
+        text += options.output;
+        text += '\n';
     }
-    if (!saved || !options.hide_secret) {
+    if (!options.hide_secret) {
         text += secrets;
         if (passphrase_used) {
             text += "passphrase  : the one you entered (not shown)\n";
@@ -136,7 +128,7 @@ bool emit_result(Session& session, const TronOptions& options, bool passphrase_u
     secure_clear(text);
     secure_clear(secrets);
     secure_scrub_stack();
-    return saved || options.output.empty();
+    return true;
 }
 
 void seed_thread(uint8_t* key, uint32_t* point)
@@ -197,7 +189,7 @@ int run_key_mode(const TronOptions& options, const TronPattern& pattern, GpuBack
         const double elapsed_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - launch_start).count();
         session.add_work(static_cast<double>(collect_key_hits(steps_result, batches, kEthBatch, hit_threads)));
         for (uint32_t t : hit_threads) {
-            if (found >= options.count) {
+            if (failed || found >= options.count) {
                 break;
             }
             uint8_t key[32];
@@ -206,15 +198,18 @@ int run_key_mode(const TronOptions& options, const TronPattern& pattern, GpuBack
             EthAddress address;
             const std::string found_address = eth_address_from_key(key, address) ? matching_address(pattern, address) : std::string();
             if (!found_address.empty()) {
-                ++found;
-                emit_result(session, options, false, found, found_address, key, nullptr);
+                if (emit_result(session, options, false, found + 1, found_address, key, nullptr)) {
+                    ++found;
+                } else {
+                    failed = true;
+                }
             } else {
                 session.warn("warning: discarded a GPU result that failed CPU verification");
             }
             secure_wipe(key, sizeof(key));
         }
         global_steps += steps;
-        if (found >= options.count || stop_requested()) {
+        if (failed || found >= options.count || stop_requested()) {
             break;
         }
         if (!hit_threads.empty()) {
@@ -246,15 +241,10 @@ int run_key_mode(const TronOptions& options, const TronPattern& pattern, GpuBack
     return ((found > 0 || session.ended_by_duration()) && !failed) ? 0 : 1;
 }
 
-int run_mnemonic_mode(const TronOptions& options, const TronPattern& pattern, const SecureString& passphrase, GpuBackend& gpu, Session& session)
+int run_mnemonic_mode(const TronOptions& options, const TronPattern& pattern, const EthMnemonicParams& params,
+                      GpuBackend& gpu, Session& session)
 {
     std::string error;
-    EthMnemonicParams params;
-    ParamsWiper params_wiper{params};
-    if (!eth_make_mnemonic_params(options.words, passphrase, EthTarget{}, params, error)) {
-        std::cerr << "error: " << error << "\n";
-        return 2;
-    }
     if (!gpu.prepare_mnemonic(kMaxMnemonicBatch, params.entropy_len, error)) {
         std::cerr << "error: " << error << "\n";
         return 1;
@@ -265,7 +255,6 @@ int run_mnemonic_mode(const TronOptions& options, const TronPattern& pattern, co
     }
     announce_self_test(session);
 
-    const bool passphrase_used = !passphrase.empty();
     SecureBytes entropy(static_cast<size_t>(kMaxMnemonicBatch) * params.entropy_len);
     uint32_t count = gpu.info.nvidia ? std::min(4096u, gpu.info.key_lanes()) : 256u;
     uint32_t found = 0;
@@ -290,7 +279,7 @@ int run_mnemonic_mode(const TronOptions& options, const TronPattern& pattern, co
         const double elapsed_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - launch_start).count();
         session.add_work(static_cast<double>(count));
         for (uint32_t index : hits) {
-            if (found >= options.count) {
+            if (failed || found >= options.count) {
                 break;
             }
             if (index >= count) {
@@ -302,8 +291,11 @@ int run_mnemonic_mode(const TronOptions& options, const TronPattern& pattern, co
             const bool derived = tron_mnemonic_derive(&entropy[static_cast<size_t>(index) * params.entropy_len], params, phrase, key, address);
             const std::string found_address = derived ? matching_address(pattern, address) : std::string();
             if (!found_address.empty()) {
-                ++found;
-                emit_result(session, options, passphrase_used, found, found_address, key, &phrase);
+                if (emit_result(session, options, options.passphrase_set, found + 1, found_address, key, &phrase)) {
+                    ++found;
+                } else {
+                    failed = true;
+                }
             } else {
                 session.warn("warning: discarded a GPU result that failed CPU verification");
             }
@@ -352,6 +344,7 @@ int tron_main(std::vector<std::string>& args)
     }
     GpuBackend& gpu = *backend;
 
+    std::vector<EthMnemonicParams, SecureAllocator<EthMnemonicParams>> params(options.mode == TronMode::Mnemonic ? 1 : 0);
     SecureString& passphrase = options.passphrase;
     if (options.mode == TronMode::Mnemonic) {
         if (options.ask_passphrase) {
@@ -363,13 +356,12 @@ int tron_main(std::vector<std::string>& args)
             std::cerr << "warning: a passphrase given on the command line may be stored in your shell history; "
                          "--ask-passphrase avoids that\n";
         }
-        EthMnemonicParams probe;
-        const bool probe_ok = eth_make_mnemonic_params(options.words, passphrase, EthTarget{}, probe, error);
-        secure_wipe(&probe, sizeof(probe));
-        if (!probe_ok) {
+        options.passphrase_set = !passphrase.empty();
+        if (!eth_make_mnemonic_params(options.words, passphrase, EthTarget{}, params.front(), error)) {
             std::cerr << "error: " << error << "\n";
             return 2;
         }
+        secure_clear(passphrase);
     }
 
     if (!secure_random_self_check()) {
@@ -390,7 +382,7 @@ int tron_main(std::vector<std::string>& args)
         if (options.mode == TronMode::Key) {
             std::printf("mode         : private key\n");
         } else {
-            std::printf("mode         : mnemonic, %u words, %s\n", options.words, passphrase.empty() ? "no passphrase" : "with passphrase");
+            std::printf("mode         : mnemonic, %u words, %s\n", options.words, options.passphrase_set ? "with passphrase" : "no passphrase");
             std::printf("path         : %s\n", kDerivationPath);
         }
         std::printf("pattern      : %s\n", pattern.text.c_str());
@@ -405,7 +397,7 @@ int tron_main(std::vector<std::string>& args)
         config.mode = "private key";
         config.unit = "addresses";
     } else {
-        config.mode = "mnemonic, " + std::to_string(options.words) + " words" + (passphrase.empty() ? "" : ", passphrase");
+        config.mode = "mnemonic, " + std::to_string(options.words) + " words" + (options.passphrase_set ? ", passphrase" : "");
         config.unit = "mnemonics";
         config.notes.push_back(std::string("derivation path ") + kDerivationPath);
     }
@@ -426,5 +418,5 @@ int tron_main(std::vector<std::string>& args)
     if (options.mode == TronMode::Key) {
         return run_key_mode(options, pattern, gpu, session);
     }
-    return run_mnemonic_mode(options, pattern, passphrase, gpu, session);
+    return run_mnemonic_mode(options, pattern, params.front(), gpu, session);
 }

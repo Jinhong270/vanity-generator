@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -31,6 +32,7 @@ struct MnemonicHits {
 uint32_t* g_points = nullptr;
 uint32_t* g_steps = nullptr;
 uint8_t* g_entropy = nullptr;
+EthMnemonicParams* g_params = nullptr;
 size_t g_entropy_bytes = 0;
 Aff* g_table = nullptr;
 char* g_words = nullptr;
@@ -77,18 +79,18 @@ tron_key_kernel(uint32_t* __restrict__ points, uint32_t* __restrict__ steps, uin
 }
 
 __global__ void __launch_bounds__(kMnemonicBlock, 4)
-eth_mnemonic_kernel(const uint8_t* __restrict__ entropy, uint32_t count, EthMnemonicParams params, const char* __restrict__ words,
-                    const Aff* __restrict__ table, MnemonicHits* out)
+eth_mnemonic_kernel(const uint8_t* __restrict__ entropy, uint32_t count, const EthMnemonicParams* __restrict__ params,
+                    const char* __restrict__ words, const Aff* __restrict__ table, MnemonicHits* out)
 {
     const uint32_t index = blockIdx.x * blockDim.x + threadIdx.x;
     if (index >= count) {
         return;
     }
     uint32_t address[5];
-    if (!eth_mnemonic_address(entropy + static_cast<size_t>(index) * params.entropy_len, params, words, table, address)) {
+    if (!eth_mnemonic_address(entropy + static_cast<size_t>(index) * params->entropy_len, *params, words, table, address)) {
         return;
     }
-    if (eth_target_hit(address, params.target)) {
+    if (eth_target_hit(address, params->target)) {
         const uint32_t slot = atomicAdd(&out->count, 1u);
         if (slot < kMaxMnemonicHits) {
             out->index[slot] = index;
@@ -97,15 +99,15 @@ eth_mnemonic_kernel(const uint8_t* __restrict__ entropy, uint32_t count, EthMnem
 }
 
 __global__ void __launch_bounds__(kMnemonicBlock, 4)
-tron_mnemonic_kernel(const uint8_t* __restrict__ entropy, uint32_t count, EthMnemonicParams params, const char* __restrict__ words,
-                     const Aff* __restrict__ table, MnemonicHits* out)
+tron_mnemonic_kernel(const uint8_t* __restrict__ entropy, uint32_t count, const EthMnemonicParams* __restrict__ params,
+                     const char* __restrict__ words, const Aff* __restrict__ table, MnemonicHits* out)
 {
     const uint32_t index = blockIdx.x * blockDim.x + threadIdx.x;
     if (index >= count) {
         return;
     }
     uint32_t address[5];
-    if (!tron_mnemonic_address(entropy + static_cast<size_t>(index) * params.entropy_len, params, words, table, address)) {
+    if (!tron_mnemonic_address(entropy + static_cast<size_t>(index) * params->entropy_len, *params, words, table, address)) {
         return;
     }
     if (address_hit(address, c_tron_target)) {
@@ -156,40 +158,59 @@ bool finish_key_run(uint32_t thread_count, std::vector<uint32_t>& steps, std::st
     return true;
 }
 
-bool load_mnemonic_batch(const uint8_t* entropy, uint32_t count, uint32_t entropy_len, size_t& bytes, std::string& error)
+cudaError_t clear_mnemonic_buffers(size_t bytes)
 {
-    bytes = static_cast<size_t>(count) * entropy_len;
-    if (count == 0 || bytes > g_entropy_bytes) {
+    const auto entropy_status = g_entropy ? cudaMemset(g_entropy, 0, bytes) : cudaSuccess;
+    const auto params_status = g_params ? cudaMemset(g_params, 0, sizeof(*g_params)) : cudaSuccess;
+    const auto sync_status = cudaDeviceSynchronize();
+    if (entropy_status != cudaSuccess) {
+        return entropy_status;
+    }
+    return params_status == cudaSuccess ? sync_status : params_status;
+}
+
+bool run_mnemonic_batch(const uint8_t* entropy, uint32_t count, const EthMnemonicParams& params, const TronTarget* tron,
+                        std::vector<uint32_t>& hits, uint32_t& total_hits, std::string& error)
+{
+    const size_t bytes = static_cast<size_t>(count) * params.entropy_len;
+    if (!entropy || !count || !g_entropy || !g_params || !g_hits || bytes > g_entropy_bytes ||
+        (params.entropy_len != 16 && params.entropy_len != 32) || !params.salt_blocks || params.salt_blocks > kEthMaxSaltBlocks) {
         error = "invalid mnemonic batch";
         return false;
     }
-    cudaError_t status = cudaMemcpy(g_entropy, entropy, bytes, cudaMemcpyHostToDevice);
-    if (status != cudaSuccess) {
-        error = describe("cannot upload entropy", status);
+    if (tron && !upload_tron_target(*tron, error)) {
         return false;
     }
-    status = cudaMemset(g_hits, 0, sizeof(uint32_t));
-    if (status != cudaSuccess) {
-        error = describe("cannot reset the hit counter", status);
+    cudaError_t status = cudaMemset(g_hits, 0, sizeof(uint32_t));
+    if (status == cudaSuccess) {
+        status = cudaMemcpy(g_entropy, entropy, bytes, cudaMemcpyHostToDevice);
+    }
+    if (status == cudaSuccess) {
+        status = cudaMemcpy(g_params, &params, sizeof(params), cudaMemcpyHostToDevice);
+    }
+    if (status == cudaSuccess) {
+        const dim3 block(kMnemonicBlock);
+        const dim3 grid(1 + (count - 1) / kMnemonicBlock);
+        if (tron) {
+            tron_mnemonic_kernel<<<grid, block>>>(g_entropy, count, g_params, g_words, g_table, g_hits);
+        } else {
+            eth_mnemonic_kernel<<<grid, block>>>(g_entropy, count, g_params, g_words, g_table, g_hits);
+        }
+        status = cudaGetLastError();
+    }
+    const auto clear_status = clear_mnemonic_buffers(bytes);
+    if (clear_status != cudaSuccess) {
+        error = describe("CUDA could not confirm that mnemonic buffers were cleared", clear_status);
         return false;
     }
-    return true;
-}
-
-bool finish_mnemonic_run(size_t bytes, std::vector<uint32_t>& hits, uint32_t& total_hits, std::string& error)
-{
-    if (!finish_launch(error)) {
+    if (status != cudaSuccess) {
+        error = describe("CUDA mnemonic batch failed", status);
         return false;
     }
     MnemonicHits host_hits;
-    cudaError_t status = cudaMemcpy(&host_hits, g_hits, sizeof(host_hits), cudaMemcpyDeviceToHost);
+    status = cudaMemcpy(&host_hits, g_hits, sizeof(host_hits), cudaMemcpyDeviceToHost);
     if (status != cudaSuccess) {
         error = describe("cannot read the search results", status);
-        return false;
-    }
-    status = cudaMemset(g_entropy, 0, bytes);
-    if (status != cudaSuccess) {
-        error = describe("cannot clear device memory", status);
         return false;
     }
     total_hits = host_hits.count;
@@ -213,16 +234,20 @@ void release_buffer(void* pointer, size_t bytes)
 
 void gpu_eth_shutdown(bool sweep_video_memory)
 {
-    cudaDeviceSynchronize();
+    if (clear_mnemonic_buffers(g_entropy_bytes) != cudaSuccess && g_mnemonic_used) {
+        std::fputs("warning: CUDA could not confirm that all mnemonic buffers were cleared\n", stderr);
+    }
     release_buffer(g_points, g_points_bytes);
     release_buffer(g_steps, g_steps_bytes);
-    release_buffer(g_entropy, g_entropy_bytes);
+    release_buffer(g_entropy, 0);
+    release_buffer(g_params, 0);
     release_buffer(g_table, g_table_bytes);
     release_buffer(g_words, g_words_bytes);
     release_buffer(g_hits, g_hits_bytes);
     g_points = nullptr;
     g_steps = nullptr;
     g_entropy = nullptr;
+    g_params = nullptr;
     g_table = nullptr;
     g_words = nullptr;
     g_hits = nullptr;
@@ -308,13 +333,16 @@ bool gpu_tron_key_run(uint32_t thread_count, uint32_t batches, const TronTarget&
 
 bool gpu_eth_mnemonic_prepare(uint32_t max_candidates, uint32_t entropy_len, std::string& error)
 {
-    if (max_candidates == 0 || (entropy_len != 16 && entropy_len != 32)) {
+    if (g_mnemonic_used || max_candidates == 0 || (entropy_len != 16 && entropy_len != 32)) {
         error = "invalid mnemonic batch configuration";
         return false;
     }
     g_mnemonic_used = true;
     g_entropy_bytes = static_cast<size_t>(max_candidates) * entropy_len;
     cudaError_t status = cudaMalloc(reinterpret_cast<void**>(&g_entropy), g_entropy_bytes);
+    if (status == cudaSuccess) {
+        status = cudaMalloc(reinterpret_cast<void**>(&g_params), sizeof(*g_params));
+    }
     if (status != cudaSuccess) {
         error = describe("cannot allocate device memory", status);
         return false;
@@ -354,25 +382,11 @@ bool gpu_eth_mnemonic_prepare(uint32_t max_candidates, uint32_t entropy_len, std
 bool gpu_eth_mnemonic_run(const uint8_t* entropy, uint32_t count, const EthMnemonicParams& params, std::vector<uint32_t>& hits,
                           uint32_t& total_hits, std::string& error)
 {
-    size_t bytes = 0;
-    if (!load_mnemonic_batch(entropy, count, params.entropy_len, bytes, error)) {
-        return false;
-    }
-    const dim3 block(kMnemonicBlock);
-    const dim3 grid((count + kMnemonicBlock - 1) / kMnemonicBlock);
-    eth_mnemonic_kernel<<<grid, block>>>(g_entropy, count, params, g_words, g_table, g_hits);
-    return finish_mnemonic_run(bytes, hits, total_hits, error);
+    return run_mnemonic_batch(entropy, count, params, nullptr, hits, total_hits, error);
 }
 
 bool gpu_tron_mnemonic_run(const uint8_t* entropy, uint32_t count, const EthMnemonicParams& params, const TronTarget& target,
                            std::vector<uint32_t>& hits, uint32_t& total_hits, std::string& error)
 {
-    size_t bytes = 0;
-    if (!upload_tron_target(target, error) || !load_mnemonic_batch(entropy, count, params.entropy_len, bytes, error)) {
-        return false;
-    }
-    const dim3 block(kMnemonicBlock);
-    const dim3 grid((count + kMnemonicBlock - 1) / kMnemonicBlock);
-    tron_mnemonic_kernel<<<grid, block>>>(g_entropy, count, params, g_words, g_table, g_hits);
-    return finish_mnemonic_run(bytes, hits, total_hits, error);
+    return run_mnemonic_batch(entropy, count, params, &target, hits, total_hits, error);
 }
