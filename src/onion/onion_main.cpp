@@ -1,18 +1,16 @@
 #include "onion_main.h"
 
 #include <algorithm>
-#include <atomic>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
 #include <cstring>
-#include <functional>
 #include <iostream>
 #include <string>
-#include <thread>
 #include <vector>
 
 #include "../common/gpu_backend.h"
+#include "../common/key_lanes.h"
 #include "../common/secure.h"
 #include "../common/session.h"
 #include "../common/ui_options.h"
@@ -27,36 +25,6 @@ constexpr double kTargetLaunchMs = 250.0;
 void handle_signal(int)
 {
     request_stop();
-}
-
-void parallel_for(size_t count, unsigned threads, const std::function<void(size_t)>& work)
-{
-    if (count == 0) {
-        return;
-    }
-    const unsigned workers = static_cast<unsigned>(std::min<size_t>(std::max(1u, threads), count));
-    if (workers == 1) {
-        for (size_t i = 0; i < count; ++i) {
-            work(i);
-        }
-        return;
-    }
-    std::atomic<size_t> next{0};
-    std::vector<std::thread> pool;
-    for (unsigned w = 0; w < workers; ++w) {
-        pool.emplace_back([&] {
-            for (;;) {
-                const size_t i = next.fetch_add(1);
-                if (i >= count) {
-                    return;
-                }
-                work(i);
-            }
-        });
-    }
-    for (std::thread& worker : pool) {
-        worker.join();
-    }
 }
 
 double adapt_scale(double elapsed_ms)
@@ -134,27 +102,23 @@ void seed_lane(uint8_t* scalar, uint32_t* point)
 int run_search(const OnionOptions& options, const OnionPattern& pattern, GpuBackend& gpu, Session& session)
 {
     std::string error;
-    const uint32_t thread_count = gpu.info.key_lanes();
+    const uint32_t thread_count = gpu.info.search_lanes(pattern.expected_work, options.count);
     if (!gpu.prepare_keys(thread_count, error)) {
         std::cerr << "error: " << error << "\n";
         return 1;
     }
-    if (!onion_gpu_self_test(gpu, error)) {
+    if (!onion_gpu_self_test(gpu, options.threads, error)) {
         std::cerr << "error: GPU self-test failed: " << error << "\n";
         return 1;
     }
     announce_self_test(session);
 
-    unsigned cpu_threads = options.threads;
-    if (cpu_threads == 0) {
-        cpu_threads = std::max(1u, std::thread::hardware_concurrency());
-    }
     SecureBytes scalars(static_cast<size_t>(thread_count) * 32);
     std::vector<uint32_t> points(static_cast<size_t>(thread_count) * 16);
     std::vector<uint64_t> seeded_at(thread_count, 0);
     report_secret_memory(session);
     std::fprintf(stderr, "generating %u independent random start keys ...\n", thread_count);
-    parallel_for(thread_count, cpu_threads, [&](size_t t) { seed_lane(&scalars[t * 32], &points[t * 16]); });
+    parallel_lanes(thread_count, options.threads, [&](size_t t) { seed_lane(&scalars[t * 32], &points[t * 16]); });
     if (!gpu.load_keys(0, thread_count, points.data(), error)) {
         std::cerr << "error: " << error << "\n";
         secure_wipe(scalars.data(), scalars.size());
@@ -163,10 +127,10 @@ int run_search(const OnionOptions& options, const OnionPattern& pattern, GpuBack
 
     session.start();
     uint64_t global_steps = 0;
-    uint32_t batches = gpu.info.opencl ? 1u : 4u;
+    uint32_t batches = gpu.info.opencl || thread_count < gpu.info.key_lanes() ? 1u : 4u;
     uint32_t found = 0;
     bool failed = false;
-    std::vector<uint32_t> steps_result;
+    std::vector<uint32_t> steps_result, hit_threads;
 
     while (!stop_requested() && found < options.count && !failed) {
         session.wait_if_paused();
@@ -181,14 +145,7 @@ int run_search(const OnionOptions& options, const OnionPattern& pattern, GpuBack
             break;
         }
         const double elapsed_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - launch_start).count();
-        session.add_work(static_cast<double>(thread_count) * steps);
-
-        std::vector<uint32_t> hit_threads;
-        for (uint32_t t = 0; t < thread_count; ++t) {
-            if (steps_result[t] != 0) {
-                hit_threads.push_back(t);
-            }
-        }
+        session.add_work(static_cast<double>(collect_key_hits(steps_result, batches, kOnionBatch, hit_threads)));
         for (uint32_t t : hit_threads) {
             if (found >= options.count) {
                 break;
@@ -217,7 +174,7 @@ int run_search(const OnionOptions& options, const OnionPattern& pattern, GpuBack
             break;
         }
         if (!hit_threads.empty()) {
-            parallel_for(hit_threads.size(), cpu_threads, [&](size_t n) {
+            parallel_lanes(hit_threads.size(), options.threads, [&](size_t n) {
                 const uint32_t t = hit_threads[n];
                 seed_lane(&scalars[static_cast<size_t>(t) * 32], &points[static_cast<size_t>(t) * 16]);
                 seeded_at[t] = global_steps;

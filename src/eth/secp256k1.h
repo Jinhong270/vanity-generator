@@ -1,7 +1,7 @@
 #if !defined(__OPENCL_C_VERSION__)
 #pragma once
 
-#include "../common/vg_common.h"
+#include "../common/uint256.h"
 #endif
 
 typedef struct U256 {
@@ -61,26 +61,12 @@ VG_HOST_DEVICE bool u256_equal(VG_IN(U256) a, VG_IN(U256) b)
 
 VG_HOST_DEVICE uint32_t u256_add(U256* r, VG_IN(U256) a, VG_IN(U256) b)
 {
-    uint64_t c = 0;
-    VG_UNROLL
-    for (int i = 0; i < 8; ++i) {
-        c += (uint64_t)(a.v[i]) + b.v[i];
-        r->v[i] = (uint32_t)(c);
-        c >>= 32;
-    }
-    return (uint32_t)(c);
+    return vg_add_256(r->v, a.v, b.v);
 }
 
 VG_HOST_DEVICE uint32_t u256_sub(U256* r, VG_IN(U256) a, VG_IN(U256) b)
 {
-    uint64_t borrow = 0;
-    VG_UNROLL
-    for (int i = 0; i < 8; ++i) {
-        const uint64_t d = (uint64_t)(a.v[i]) - b.v[i] - borrow;
-        r->v[i] = (uint32_t)(d);
-        borrow = (d >> 32) & 1u;
-    }
-    return (uint32_t)(borrow);
+    return vg_sub_256(r->v, a.v, b.v);
 }
 
 VG_HOST_DEVICE void u256_from_be(U256* r, const uint8_t* b)
@@ -136,19 +122,9 @@ VG_HOST_DEVICE U256 secp_order(void)
 
 VG_HOST_DEVICE uint32_t fe_add_fold(Fe* r, VG_IN(Fe) a)
 {
-    uint64_t c = (uint64_t)(a.v[0]) + 977u;
-    r->v[0] = (uint32_t)(c);
-    c >>= 32;
-    c += (uint64_t)(a.v[1]) + 1u;
-    r->v[1] = (uint32_t)(c);
-    c >>= 32;
-    VG_UNROLL
-    for (int i = 2; i < 8; ++i) {
-        c += a.v[i];
-        r->v[i] = (uint32_t)(c);
-        c >>= 32;
-    }
-    return (uint32_t)(c);
+    Fe fold = u256_from_u32(977u);
+    fold.v[1] = 1u;
+    return u256_add(r, a, fold);
 }
 
 VG_HOST_DEVICE void fe_add(Fe* r, VG_IN(Fe) a, VG_IN(Fe) b)
@@ -186,83 +162,35 @@ VG_HOST_DEVICE void fe_sub(Fe* r, VG_IN(Fe) a, VG_IN(Fe) b)
 
 VG_HOST_DEVICE void fe_reduce(Fe* r, const uint32_t t[16])
 {
-    uint32_t w[8];
-    uint64_t carry = 0;
+    Fe w, shifted;
+    const uint32_t high = vg_mul_add_word(w.v, t + 8, 977u, t);
+    shifted.v[0] = 0;
     VG_UNROLL
-    for (int i = 0; i < 8; ++i) {
-        uint64_t cur = (uint64_t)(t[i]) + (uint64_t)(t[8 + i]) * 977u + carry;
-        if (i > 0) {
-            cur += t[7 + i];
-        }
-        w[i] = (uint32_t)(cur);
-        carry = cur >> 32;
+    for (int i = 1; i < 8; ++i) {
+        shifted.v[i] = t[7 + i];
     }
-    const uint64_t top = carry + t[15];
-
-    uint64_t c2 = (uint64_t)(w[0]) + top * 977u;
-    w[0] = (uint32_t)(c2);
-    c2 >>= 32;
-    c2 += (uint64_t)(w[1]) + top;
-    w[1] = (uint32_t)(c2);
-    c2 >>= 32;
-    VG_UNROLL
-    for (int i = 2; i < 8; ++i) {
-        c2 += w[i];
-        w[i] = (uint32_t)(c2);
-        c2 >>= 32;
-    }
-
-    uint64_t c3 = (uint64_t)(w[0]) + c2 * 977u;
-    w[0] = (uint32_t)(c3);
-    c3 >>= 32;
-    c3 += (uint64_t)(w[1]) + c2;
-    w[1] = (uint32_t)(c3);
-    c3 >>= 32;
-    VG_UNROLL
-    for (int i = 2; i < 8; ++i) {
-        c3 += w[i];
-        w[i] = (uint32_t)(c3);
-        c3 >>= 32;
-    }
-
-    Fe v;
-    VG_UNROLL
-    for (int i = 0; i < 8; ++i) {
-        v.v[i] = w[i];
-    }
-    Fe u;
-    const uint32_t overflow = fe_add_fold(&u, v);
-    const uint32_t mask = 0u - overflow;
-    VG_UNROLL
-    for (int i = 0; i < 8; ++i) {
-        r->v[i] = (u.v[i] & mask) | (v.v[i] & ~mask);
-    }
+    const uint32_t carry = u256_add(&w, w, shifted);
+    const uint64_t top = (uint64_t)t[15] + high + carry;
+    const uint64_t low = top * 977u;
+    const uint64_t mid = top + (low >> 32);
+    Fe fold = u256_from_u32((uint32_t)low);
+    fold.v[1] = (uint32_t)mid;
+    fold.v[2] = (uint32_t)(mid >> 32);
+    fe_add(r, w, fold);
 }
 
 VG_HOST_DEVICE void fe_mul(Fe* r, VG_IN(Fe) a, VG_IN(Fe) b)
 {
     uint32_t t[16];
-    VG_UNROLL
-    for (int i = 0; i < 16; ++i) {
-        t[i] = 0u;
-    }
-    VG_UNROLL
-    for (int i = 0; i < 8; ++i) {
-        uint64_t carry = 0;
-        VG_UNROLL
-        for (int j = 0; j < 8; ++j) {
-            const uint64_t cur = (uint64_t)(a.v[i]) * b.v[j] + t[i + j] + carry;
-            t[i + j] = (uint32_t)(cur);
-            carry = cur >> 32;
-        }
-        t[i + 8] = (uint32_t)(carry);
-    }
+    vg_mul_256(t, a.v, b.v);
     fe_reduce(r, t);
 }
 
 VG_HOST_DEVICE void fe_sqr(Fe* r, VG_IN(Fe) a)
 {
-    fe_mul(r, a, a);
+    uint32_t t[16];
+    vg_square_256(t, a.v);
+    fe_reduce(r, t);
 }
 
 VG_HOST_DEVICE void fe_sqr_n(Fe* r, VG_IN(Fe) a, int n)

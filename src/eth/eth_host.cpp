@@ -41,28 +41,47 @@ Tables build_tables()
     u256_from_be(&generator.y, gy);
     Pt base;
     pt_from_affine(&base, generator);
-    tables.base.resize(kBaseTableSize);
+    const Pt first = base;
+    std::vector<Pt> points;
+    points.reserve(kBaseTableSize + kEthBatch);
     for (int w = 0; w < kBaseWindows; ++w) {
         Pt entry = base;
-        for (int j = 1; j <= kBaseWindowEntries; ++j) {
-            Aff affine;
-            pt_to_affine(&affine, entry);
-            tables.base[static_cast<size_t>(w) * kBaseWindowEntries + static_cast<size_t>(j - 1)] = affine;
+        for (int j = 0; j < kBaseWindowEntries; ++j) {
+            points.push_back(entry);
             pt_add(&entry, entry, base);
         }
-        for (int k = 0; k < 4; ++k) {
-            pt_add(&base, base, base);
-        }
+        base = entry;
     }
-    tables.multiples.resize(static_cast<size_t>(kEthBatch) * 16);
-    for (int i = 1; i <= kEthBatch; ++i) {
-        const Sc scalar = u256_from_u32(static_cast<uint32_t>(i));
-        Pt point;
-        ec_mul_base(&point, scalar, tables.base.data());
+    Pt multiple = first;
+    for (int i = 0; i < kEthBatch; ++i) {
+        points.push_back(multiple);
+        pt_add(&multiple, multiple, first);
+    }
+
+    std::vector<Fe> prefix(points.size());
+    Fe product = u256_from_u32(1);
+    for (size_t i = 0; i < points.size(); ++i) {
+        prefix[i] = product;
+        fe_mul(&product, product, points[i].z);
+    }
+    Fe inverse;
+    fe_inv(&inverse, product);
+    tables.base.resize(kBaseTableSize);
+    tables.multiples.resize(kEthBatch * 16);
+    for (size_t i = points.size(); i-- > 0;) {
+        Fe zi;
+        fe_mul(&zi, inverse, prefix[i]);
+        fe_mul(&inverse, inverse, points[i].z);
         Aff affine;
-        pt_to_affine(&affine, point);
-        fe_store(&tables.multiples[static_cast<size_t>(i - 1) * 16], affine.x);
-        fe_store(&tables.multiples[static_cast<size_t>(i - 1) * 16 + 8], affine.y);
+        fe_mul(&affine.x, points[i].x, zi);
+        fe_mul(&affine.y, points[i].y, zi);
+        if (i < kBaseTableSize) {
+            tables.base[i] = affine;
+        } else {
+            auto* dest = tables.multiples.data() + (i - kBaseTableSize) * 16;
+            fe_store(dest, affine.x);
+            fe_store(dest + 8, affine.y);
+        }
     }
     return tables;
 }

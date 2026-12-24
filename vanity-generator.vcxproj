@@ -169,6 +169,7 @@
     <ClInclude Include="src\common\ed25519_wallet.h" />
     <ClInclude Include="src\common\console.h" />
     <ClInclude Include="src\common\format.h" />
+    <ClInclude Include="src\common\key_lanes.h" />
     <ClInclude Include="src\common\gpu_info.h" />
     <ClInclude Include="src\common\gpu_backend.h" />
     <ClInclude Include="src\common\gpu_options.h" />
@@ -188,6 +189,7 @@
     <ClInclude Include="src\common\term.h" />
     <ClInclude Include="src\common\ui_options.h" />
     <ClInclude Include="src\common\version.h" />
+    <ClInclude Include="src\common\uint256.h" />
     <ClInclude Include="src\common\vg_common.h" />
     <ClInclude Include="src\gpg\ed25519.h" />
     <ClInclude Include="src\gpg\gpg_cli.h" />

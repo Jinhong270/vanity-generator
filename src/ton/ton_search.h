@@ -92,7 +92,7 @@ VG_HOST_DEVICE void ton_finish_address(uint8_t address[36], uint8_t flags)
     address[35] = (uint8_t)crc;
 }
 
-VG_HOST_DEVICE bool ton_match_key(const uint8_t* seed, VG_GLOBAL const uint32_t* table, TON_CONSTANT const TonTarget* target)
+VG_HOST_DEVICE bool ton_match_key(const uint8_t* seed, VG_ED_TABLE const uint32_t* table, TON_CONSTANT const TonTarget* target)
 {
     const F25519 point = ed25519_public_key(seed, table);
     uint8_t pub[32], data[43], data_hash[32], state[71], address[36];
@@ -118,7 +118,7 @@ VG_HOST_DEVICE bool ton_match_key(const uint8_t* seed, VG_GLOBAL const uint32_t*
     return true;
 }
 
-VG_HOST_DEVICE bool ton_match_seed(VG_GLOBAL const uint8_t* input, VG_GLOBAL const uint32_t* table,
+VG_HOST_DEVICE bool ton_match_seed(VG_GLOBAL const uint8_t* input, VG_ED_TABLE const uint32_t* table,
                                    TON_CONSTANT const TonTarget* target)
 {
     uint8_t seed[32];
@@ -214,7 +214,7 @@ VG_HOST_DEVICE void ton_seed_advance(VG_GLOBAL TonSeedState* saved, uint32_t rou
     *saved = state;
 }
 
-VG_HOST_DEVICE bool ton_match_mnemonic(VG_GLOBAL const uint8_t* input, VG_GLOBAL const uint32_t* table,
+VG_HOST_DEVICE bool ton_match_mnemonic(VG_GLOBAL const uint8_t* input, VG_ED_TABLE const uint32_t* table,
                                        TON_CONSTANT const TonTarget* target, VG_GLOBAL const MnemonicParams* params,
                                        VG_GLOBAL const char* words, uint32_t stage, VG_GLOBAL TonSeedState* states, size_t i)
 {

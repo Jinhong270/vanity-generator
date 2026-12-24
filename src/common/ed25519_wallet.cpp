@@ -4,6 +4,7 @@
 #include <chrono>
 #include <csignal>
 #include <cstdio>
+#include <future>
 #include <iostream>
 #include <thread>
 
@@ -69,10 +70,11 @@ bool Ed25519Search::save_matches(Session& session, const uint8_t* entropy, const
     for (uint32_t i = 0; i < count && found < settings_.count && !stop_requested();) {
         indices.clear();
         while (i < count && indices.size() < group_size && indices.size() < settings_.count - found) {
-            if (matches[i]) {
-                indices.push_back(i);
+            const auto hit = std::find(matches.data() + i, matches.data() + count, uint8_t{1});
+            i = static_cast<uint32_t>(hit - matches.data());
+            if (i < count) {
+                indices.push_back(i++);
             }
-            ++i;
         }
         if (indices.empty()) {
             break;
@@ -128,7 +130,10 @@ bool Ed25519Search::save_matches(Session& session, const uint8_t* entropy, const
 int Ed25519Search::search(GpuBackend& gpu, Session& session, const MnemonicParams* params) const
 {
     const auto& options = settings_;
-    const uint32_t capacity = inputs_per_address > 1 ? kMaxBatch : std::clamp(gpu.info.key_lanes() * 4, 4096u, kMaxBatch);
+    const double expected = config.expected_work * options.count;
+    const uint32_t max_batch = std::clamp(gpu.info.key_lanes() * 8, 4096u, kMaxBatch);
+    const uint32_t capacity = inputs_per_address > 1 ? kMaxBatch
+        : static_cast<uint32_t>(std::clamp(4.0 * expected, 4096.0, static_cast<double>(max_batch)));
     std::string error;
     if (!gpu.prepare_ed25519(capacity, ed25519_cached_base_table(), error)) {
         std::cerr << "error: " << error << "\n";
@@ -140,6 +145,8 @@ int Ed25519Search::search(GpuBackend& gpu, Session& session, const MnemonicParam
     }
     const size_t stride = params ? params->entropy_len : 32;
     SecureBytes entropy(static_cast<size_t>(capacity) * stride);
+    SecureBytes next(!params && config.fixed_digits && expected >= capacity ? entropy.size() : 0);
+    std::future<void> filling;
     if (!secure_memory_locked()) {
         session.warn("warning: secret buffers could not be locked in RAM (see SECURITY.md)");
     }
@@ -153,7 +160,10 @@ int Ed25519Search::search(GpuBackend& gpu, Session& session, const MnemonicParam
         return 1;
     }
     std::vector<uint8_t> matches;
-    uint32_t batch = params ? (gpu.info.opencl ? 256u : 1024u) : std::min(capacity, gpu.info.key_lanes());
+    uint32_t batch = std::min(capacity, gpu.info.key_lanes());
+    if (params) {
+        batch = gpu.info.nvidia ? std::min(batch, 4096u) : 256u;
+    }
     if (inputs_per_address > 1) {
         batch = capacity;
     }
@@ -172,21 +182,40 @@ int Ed25519Search::search(GpuBackend& gpu, Session& session, const MnemonicParam
             count = std::min(batch, options.count - found);
         }
         const size_t bytes = static_cast<size_t>(count) * stride;
-        secure_random(entropy.data(), bytes);
+        if (filling.valid()) {
+            filling.get();
+            entropy.swap(next);
+            if (bytes < entropy.size()) {
+                secure_wipe(entropy.data() + bytes, entropy.size() - bytes);
+            }
+        } else {
+            secure_random(entropy.data(), bytes);
+        }
+        if (!next.empty() && bytes == next.size()) {
+            filling = std::async([data = next.data(), bytes] {
+                secure_random(data, bytes);
+                secure_scrub_stack();
+            });
+        }
         const auto start = std::chrono::steady_clock::now();
         if (!match(gpu, session, entropy.data(), count, params, matches, error)) {
             failed = true;
         } else {
             if (inputs_per_address == 1) {
                 const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-                batch = static_cast<uint32_t>(std::clamp(batch * std::clamp(150.0 / std::max(ms, 1.0), 0.5, 2.0),
-                                                         128.0, static_cast<double>(capacity)));
+                const double scaled = batch * std::clamp(150.0 / std::max(ms, 1.0), 0.5, 2.0);
+                batch = params ? gpu.info.mnemonic_batch(scaled, capacity)
+                               : static_cast<uint32_t>(std::clamp(scaled, 128.0, static_cast<double>(capacity)));
             }
             session.add_work(count);
             failed = !save_matches(session, entropy.data(), params, matches, count, found, error);
         }
         secure_wipe(entropy.data(), bytes);
         secure_scrub_stack();
+    }
+    if (filling.valid()) {
+        filling.wait();
+        secure_wipe(next.data(), next.size());
     }
     if (failed) {
         session.warn("error: " + error);

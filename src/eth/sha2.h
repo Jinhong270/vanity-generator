@@ -116,6 +116,9 @@ VG_HOST_DEVICE void sha512_compress_inline(uint64_t st[8], const uint64_t blk[16
     st[7] += h;
 }
 
+#if defined(__OPENCL_C_VERSION__) && !defined(VG_PORTABLE) && (defined(__NV_CL_C_VERSION) || defined(__clang__))
+__attribute__((noinline))
+#endif
 VG_NOINLINE void sha512_compress(uint64_t st[8], const uint64_t blk[16])
 {
     sha512_compress_inline(st, blk);
@@ -258,26 +261,25 @@ VG_HOST_DEVICE void hmac_sha512_blocks(const uint64_t ipad[8], const uint64_t op
 VG_HOST_DEVICE void pbkdf2_sha512_update(const uint64_t ipad[8], const uint64_t opad[8], uint64_t u[8], uint64_t t[8],
                                          uint32_t iterations)
 {
-    uint64_t st[8];
     uint64_t blk[16] = {0};
     blk[8] = 0x8000000000000000ull;
     blk[15] = 1536ull;
-    for (uint32_t iteration = 0; iteration < iterations; ++iteration) {
+#if defined(__CUDA_ARCH__) || (defined(__OPENCL_C_VERSION__) && !defined(VG_PORTABLE))
+    _Pragma("unroll 1")
+#endif
+    for (bool outer = false; iterations; outer = !outer) {
         VG_UNROLL
         for (int i = 0; i < 8; ++i) {
             blk[i] = u[i];
-            st[i] = ipad[i];
-        }
-        sha512_compress_inline(st, blk);
-        VG_UNROLL
-        for (int i = 0; i < 8; ++i) {
-            blk[i] = st[i];
-            u[i] = opad[i];
+            u[i] = outer ? opad[i] : ipad[i];
         }
         sha512_compress_inline(u, blk);
-        VG_UNROLL
-        for (int i = 0; i < 8; ++i) {
-            t[i] ^= u[i];
+        if (outer) {
+            --iterations;
+            VG_UNROLL
+            for (int i = 0; i < 8; ++i) {
+                t[i] ^= u[i];
+            }
         }
     }
 }

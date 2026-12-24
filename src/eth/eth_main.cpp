@@ -1,21 +1,19 @@
 #include "eth_main.h"
 
 #include <algorithm>
-#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <csignal>
 #include <cstdio>
 #include <cstring>
-#include <functional>
 #include <iostream>
 #include <string>
-#include <thread>
 #include <vector>
 
 #include "../common/console.h"
 #include "../common/format.h"
 #include "../common/gpu_backend.h"
+#include "../common/key_lanes.h"
 #include "../common/pattern.h"
 #include "../common/secure.h"
 #include "../common/session.h"
@@ -41,36 +39,6 @@ struct ParamsWiper {
 void handle_signal(int)
 {
     request_stop();
-}
-
-void parallel_for(size_t count, unsigned threads, const std::function<void(size_t)>& work)
-{
-    if (count == 0) {
-        return;
-    }
-    const unsigned workers = static_cast<unsigned>(std::min<size_t>(std::max(1u, threads), count));
-    if (workers == 1) {
-        for (size_t i = 0; i < count; ++i) {
-            work(i);
-        }
-        return;
-    }
-    std::atomic<size_t> next{0};
-    std::vector<std::thread> pool;
-    for (unsigned w = 0; w < workers; ++w) {
-        pool.emplace_back([&] {
-            for (;;) {
-                const size_t i = next.fetch_add(1);
-                if (i >= count) {
-                    return;
-                }
-                work(i);
-            }
-        });
-    }
-    for (std::thread& worker : pool) {
-        worker.join();
-    }
 }
 
 double adapt_scale(double elapsed_ms)
@@ -177,30 +145,27 @@ void seed_thread(uint8_t* key, uint32_t* point)
     }
 }
 
-int run_key_mode(const EthOptions& options, const Pattern& pattern, const EthTarget& target, GpuBackend& gpu, Session& session)
+int run_key_mode(const EthOptions& options, const Pattern& pattern, const EthTarget& target, double expected,
+                 GpuBackend& gpu, Session& session)
 {
     std::string error;
-    const uint32_t thread_count = gpu.info.key_lanes();
+    const uint32_t thread_count = gpu.info.search_lanes(expected, options.count, kEthLanesPerSm);
     if (!gpu.prepare_keys(thread_count, error)) {
         std::cerr << "error: " << error << "\n";
         return 1;
     }
-    if (!eth_gpu_key_self_test(gpu, error)) {
+    if (!eth_gpu_key_self_test(gpu, options.threads, error)) {
         std::cerr << "error: GPU self-test failed: " << error << "\n";
         return 1;
     }
     announce_self_test(session);
 
-    unsigned cpu_threads = options.threads;
-    if (cpu_threads == 0) {
-        cpu_threads = std::max(1u, std::thread::hardware_concurrency());
-    }
     SecureBytes scalars(static_cast<size_t>(thread_count) * 32);
     std::vector<uint32_t> points(static_cast<size_t>(thread_count) * 16);
     std::vector<uint64_t> seeded_at(thread_count, 0);
     report_secret_memory(session);
     std::fprintf(stderr, "generating %u independent random start keys ...\n", thread_count);
-    parallel_for(thread_count, cpu_threads, [&](size_t t) { seed_thread(&scalars[t * 32], &points[t * 16]); });
+    parallel_lanes(thread_count, options.threads, [&](size_t t) { seed_thread(&scalars[t * 32], &points[t * 16]); });
     if (!gpu.load_keys(0, thread_count, points.data(), error)) {
         std::cerr << "error: " << error << "\n";
         secure_wipe(scalars.data(), scalars.size());
@@ -209,10 +174,10 @@ int run_key_mode(const EthOptions& options, const Pattern& pattern, const EthTar
 
     session.start();
     uint64_t global_steps = 0;
-    uint32_t batches = gpu.info.opencl ? 1u : 4u;
+    uint32_t batches = gpu.info.opencl || thread_count < gpu.info.key_lanes(kEthLanesPerSm) ? 1u : 4u;
     uint32_t found = 0;
     bool failed = false;
-    std::vector<uint32_t> steps_result;
+    std::vector<uint32_t> steps_result, hit_threads;
 
     while (!stop_requested() && found < options.count && !failed) {
         session.wait_if_paused();
@@ -227,14 +192,7 @@ int run_key_mode(const EthOptions& options, const Pattern& pattern, const EthTar
             break;
         }
         const double elapsed_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - launch_start).count();
-        session.add_work(static_cast<double>(thread_count) * steps);
-
-        std::vector<uint32_t> hit_threads;
-        for (uint32_t t = 0; t < thread_count; ++t) {
-            if (steps_result[t] != 0) {
-                hit_threads.push_back(t);
-            }
-        }
+        session.add_work(static_cast<double>(collect_key_hits(steps_result, batches, kEthBatch, hit_threads)));
         for (uint32_t t : hit_threads) {
             if (found >= options.count) {
                 break;
@@ -256,7 +214,7 @@ int run_key_mode(const EthOptions& options, const Pattern& pattern, const EthTar
             break;
         }
         if (!hit_threads.empty()) {
-            parallel_for(hit_threads.size(), cpu_threads, [&](size_t n) {
+            parallel_lanes(hit_threads.size(), options.threads, [&](size_t n) {
                 const uint32_t t = hit_threads[n];
                 seed_thread(&scalars[static_cast<size_t>(t) * 32], &points[static_cast<size_t>(t) * 16]);
                 seeded_at[t] = global_steps;
@@ -306,7 +264,7 @@ int run_mnemonic_mode(const EthOptions& options, const Pattern& pattern, const E
 
     const bool passphrase_used = !passphrase.empty();
     SecureBytes entropy(static_cast<size_t>(kMaxMnemonicBatch) * params.entropy_len);
-    uint32_t count = gpu.info.opencl ? 256u : 1024u;
+    uint32_t count = gpu.info.nvidia ? std::min(4096u, gpu.info.key_lanes()) : 256u;
     uint32_t found = 0;
     bool failed = false;
     std::vector<uint32_t> hits;
@@ -350,7 +308,7 @@ int run_mnemonic_mode(const EthOptions& options, const Pattern& pattern, const E
         }
         secure_wipe(entropy.data(), static_cast<size_t>(count) * params.entropy_len);
         const double scaled = static_cast<double>(count) * adapt_scale(elapsed_ms);
-        count = static_cast<uint32_t>(std::clamp(scaled, 256.0, static_cast<double>(kMaxMnemonicBatch)));
+        count = gpu.info.mnemonic_batch(scaled, kMaxMnemonicBatch);
     }
 
     session.finish(failed);
@@ -477,7 +435,7 @@ int eth_main(std::vector<std::string>& args)
     std::signal(SIGTERM, handle_signal);
 
     if (options.mode == EthMode::Key) {
-        return run_key_mode(options, pattern, target, gpu, session);
+        return run_key_mode(options, pattern, target, expected_attempts, gpu, session);
     }
     return run_mnemonic_mode(options, pattern, target, passphrase, gpu, session);
 }

@@ -76,7 +76,7 @@ tron_key_kernel(uint32_t* __restrict__ points, uint32_t* __restrict__ steps, uin
     steps[tid] = eth_key_thread(points + static_cast<size_t>(tid) * 16, batches, c_multiples, c_tron_target);
 }
 
-__global__ void __launch_bounds__(kMnemonicBlock)
+__global__ void __launch_bounds__(kMnemonicBlock, 4)
 eth_mnemonic_kernel(const uint8_t* __restrict__ entropy, uint32_t count, EthMnemonicParams params, const char* __restrict__ words,
                     const Aff* __restrict__ table, MnemonicHits* out)
 {
@@ -96,7 +96,7 @@ eth_mnemonic_kernel(const uint8_t* __restrict__ entropy, uint32_t count, EthMnem
     }
 }
 
-__global__ void __launch_bounds__(kMnemonicBlock)
+__global__ void __launch_bounds__(kMnemonicBlock, 4)
 tron_mnemonic_kernel(const uint8_t* __restrict__ entropy, uint32_t count, EthMnemonicParams params, const char* __restrict__ words,
                      const Aff* __restrict__ table, MnemonicHits* out)
 {

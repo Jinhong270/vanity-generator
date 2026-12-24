@@ -3,6 +3,9 @@
 __kernel void search(__global const uint* keys, uint first, ulong span, __constant const Sha1Target* target, __global uint* hits)
 {
     const ulong begin = get_global_id(0) * (ulong)32;
+    if (begin >= span) {
+        return;
+    }
     const uint key = (uint)get_global_id(1);
     uint words[kKeyWordCount];
     for (int i = 0; i < kKeyWordCount; ++i) {
@@ -24,7 +27,7 @@ __kernel void search(__global const uint* keys, uint first, ulong span, __consta
 
 #elif defined(VG_TON_MNEMONIC)
 
-__kernel void search(__global const uchar* entropy, __global const uint* table, __constant const TonTarget* target,
+__kernel void search(__global const uchar* entropy, __constant const uint* table, __constant const TonTarget* target,
                      __global uchar* matches, __global const MnemonicParams* params, __global const char* words, uint stage,
                      __global TonSeedState* states, uint count)
 {
@@ -44,41 +47,50 @@ __kernel void advance_seed(__global TonSeedState* states, uint rounds, uint coun
 
 #elif defined(VG_TON)
 
-__kernel void search(__global const uchar* seeds, __global const uint* table, __constant const TonTarget* target,
-                     __global uchar* matches)
+__kernel void search(__global const uchar* seeds, __constant const uint* table, __constant const TonTarget* target,
+                     __global uchar* matches, uint count)
 {
     const size_t i = get_global_id(0);
-    matches[i] = ton_match_seed(seeds + 32 * i, table, target);
+    if (i < count) {
+        matches[i] = ton_match_seed(seeds + 32 * i, table, target);
+    }
 }
 
 #elif defined(VG_SOL_MNEMONIC)
 
-__kernel void search(__global const uchar* entropy, __global const uint* table, __constant const SolTarget* target,
-                     __global uchar* matches, __global const MnemonicParams* params, __global const char* words)
+__kernel void search(__global const uchar* entropy, __constant const uint* table, __constant const SolTarget* target,
+                     __global uchar* matches, __global const MnemonicParams* params, __global const char* words, uint count)
 {
     const size_t i = get_global_id(0);
-    matches[i] = sol_match_mnemonic(entropy + i * params->entropy_len, table, target, params, words);
+    if (i < count) {
+        matches[i] = sol_match_mnemonic(entropy + i * params->entropy_len, table, target, params, words);
+    }
 }
 
 #elif defined(VG_SOL)
 
-__kernel void search(__global const uchar* seeds, __global const uint* table, __constant const SolTarget* target,
-                     __global uchar* matches)
+__kernel void search(__global const uchar* seeds, __constant const uint* table, __constant const SolTarget* target,
+                     __global uchar* matches, uint count)
 {
     const size_t i = get_global_id(0);
-    matches[i] = sol_match_seed(seeds + 32 * i, table, target);
+    if (i < count) {
+        matches[i] = sol_match_seed(seeds + 32 * i, table, target);
+    }
 }
 
 #elif defined(VG_MNEMONIC)
 
 __kernel void search(__global const uchar* entropy, __global const EthMnemonicParams* params, __global const char* words,
-                     __global const Aff* table, __global uint* hits
+                     __global const Aff* table, __global uint* hits, uint count
 #if defined(VG_TRON)
                      , __constant const TronTarget* target
 #endif
 )
 {
     const uint i = (uint)get_global_id(0);
+    if (i >= count) {
+        return;
+    }
     const uint length = params->entropy_len;
     uchar bytes[32];
     for (uint j = 0; j < length; ++j) {

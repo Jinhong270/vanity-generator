@@ -1,7 +1,9 @@
 #include "ed25519.h"
 
+#include <algorithm>
 #include <memory>
 
+#include "../common/ed25519_search.h"
 #include "../common/hash.h"
 #include "../common/secure.h"
 
@@ -282,21 +284,37 @@ void ed25519_warm_up()
 
 std::vector<uint32_t> ed25519_cached_base_table()
 {
-    std::vector<uint32_t> words;
-    words.reserve(64 * 16 * 32);
-    for (const auto& row : base_table().entry) {
-        for (const Point& p : row) {
-            Fe cached[4];
-            fe_sub(cached[0], p.y, p.x);
-            fe_add(cached[1], p.y, p.x);
-            fe_mul(cached[2], p.t, kD2);
-            fe_add(cached[3], p.z, p.z);
-            for (const Fe& coordinate : cached) {
-                uint8_t packed[32];
-                fe_pack(packed, coordinate);
-                const U256 limbs = load_le(packed);
-                words.insert(words.end(), limbs.begin(), limbs.end());
-            }
+    constexpr int count = kEd25519Windows * kEd25519Entries;
+    const auto& table = base_table();
+    std::vector<Fe> products;
+    products.reserve(count);
+    Fe product = kOne;
+    for (const auto& row : table.entry) {
+        for (int j = 1; j <= kEd25519Entries; ++j) {
+            products.push_back(product);
+            fe_mul(product, product, row[j].z);
+        }
+    }
+    Fe inverse;
+    fe_invert(inverse, product);
+    std::vector<uint32_t> words(kEd25519TableWords);
+    for (int i = count - 1; i >= 0; --i) {
+        const Point& p = table.entry[i / kEd25519Entries][1 + i % kEd25519Entries];
+        Fe zi, x, y, cached[3];
+        fe_mul(zi, inverse, products[i]);
+        fe_mul(inverse, inverse, p.z);
+        fe_mul(x, p.x, zi);
+        fe_mul(y, p.y, zi);
+        fe_sub(cached[0], y, x);
+        fe_add(cached[1], y, x);
+        fe_mul(cached[2], p.t, zi);
+        fe_mul(cached[2], cached[2], kD2);
+        auto dest = words.begin() + i * kEd25519EntryWords;
+        for (const Fe& coordinate : cached) {
+            uint8_t packed[32];
+            fe_pack(packed, coordinate);
+            const U256 limbs = load_le(packed);
+            dest = std::copy(limbs.begin(), limbs.end(), dest);
         }
     }
     return words;

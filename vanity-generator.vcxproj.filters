@@ -239,6 +239,9 @@
     <ClInclude Include="src\common\format.h">
       <Filter>Header Files\common</Filter>
     </ClInclude>
+    <ClInclude Include="src\common\key_lanes.h">
+      <Filter>Header Files\common</Filter>
+    </ClInclude>
     <ClInclude Include="src\common\gpu_info.h">
       <Filter>Header Files\common</Filter>
     </ClInclude>
@@ -294,6 +297,9 @@
       <Filter>Header Files\common</Filter>
     </ClInclude>
     <ClInclude Include="src\common\version.h">
+      <Filter>Header Files\common</Filter>
+    </ClInclude>
+    <ClInclude Include="src\common\uint256.h">
       <Filter>Header Files\common</Filter>
     </ClInclude>
     <ClInclude Include="src\common\vg_common.h">

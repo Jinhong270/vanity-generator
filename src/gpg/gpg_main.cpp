@@ -307,7 +307,9 @@ int gpg_main(const std::vector<std::string>& args)
     config.notes.push_back("user id " + options.user_id);
     Session session(config);
 
-    const uint64_t launch_work = gpu.info.opencl ? kOpenClLaunchWork : kCudaLaunchWork;
+    const uint64_t limit = !gpu.info.opencl ? kCudaLaunchWork : gpu.info.nvidia ? 1ull << 28 : kOpenClLaunchWork;
+    const double wanted = 4.0 * expected_attempts * options.count;
+    const uint64_t launch_work = static_cast<uint64_t>(std::min(wanted, static_cast<double>(limit)));
     const uint32_t keys_per_launch = static_cast<uint32_t>(std::clamp<uint64_t>(launch_work / window, 1, kGpuMaxKeys));
     const uint64_t chunk = std::min<uint64_t>(window, std::max<uint64_t>(1, launch_work / keys_per_launch));
 

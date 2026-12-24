@@ -12,6 +12,8 @@
 
 using EthAddress = Sha1Digest;
 
+constexpr uint32_t kEthLanesPerSm = 768;
+
 const Aff* secp256k1_base_table();
 const std::vector<uint32_t>& eth_multiples_table();
 

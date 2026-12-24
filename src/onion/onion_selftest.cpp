@@ -5,6 +5,7 @@
 
 #include "../common/secure.h"
 #include "../common/gpu_backend.h"
+#include "../common/key_lanes.h"
 #include "onion_host.h"
 
 namespace {
@@ -229,17 +230,17 @@ bool onion_cpu_self_test(std::string& error)
     return check_primitives(error) && check_patterns(error) && check_key_search(error);
 }
 
-bool onion_gpu_self_test(GpuBackend& gpu, std::string& error)
+bool onion_gpu_self_test(GpuBackend& gpu, unsigned threads, std::string& error)
 {
     constexpr uint32_t kLanes = 64;
     std::vector<uint32_t> random_points(static_cast<size_t>(kLanes) * 16);
-    for (uint32_t t = 0; t < kLanes; ++t) {
+    parallel_lanes(kLanes, threads, [&](size_t t) {
         uint8_t scalar[32];
         do {
             onion_random_scalar(scalar);
-        } while (!onion_start_point(scalar, &random_points[static_cast<size_t>(t) * 16]));
+        } while (!onion_start_point(scalar, &random_points[t * 16]));
         secure_wipe(scalar, sizeof(scalar));
-    }
+    });
     for (const StartVector& vector : kStartVectors) {
         uint8_t scalar[32];
         hex_to_scalar(vector.scalar_hex, scalar);
