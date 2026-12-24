@@ -3,15 +3,7 @@
 All notable changes to this project are listed here. The project follows [Semantic Versioning](https://semver.org/).
 `vanity-generator --version` prints the version of the binary.
 
-## Unreleased
-
-### Performance
-
-- CUDA and OpenCL process more addresses per second in key and BIP39 searches. Short Ethereum, TRON and onion searches also finish sooner.
-- OpenCL improves sustained OpenPGP and native TON throughput. Short OpenPGP searches finish sooner on CUDA.
-- Added a [comparison tool](tests/benchmark.py) for throughput and end-to-end timing. See the [measured results](README.md#measured-performance) for the differences between modes.
-
-## 1.7.0 - 2026-12-23
+## 1.7.0 - 2026-12-24
 
 ### Added
 
@@ -19,6 +11,12 @@ All notable changes to this project are listed here. The project follows [Semant
 - Random Ed25519 keys, 24-word native TON recovery phrases and 12- or 24-word BIP39 phrases at `m/44'/607'/0'`. Both mnemonic schemes support an optional password.
 - Text and JSON exports, startup vectors, CPU verification of every exported wallet, an [offline verifier](tools/verify_ton.py) and [end-to-end tests](tests/ton.py).
 - `--threads` controls CPU verification of batch matches for TON and Solana. Output stays in match order.
+
+### Performance
+
+- CUDA and OpenCL process more addresses per second in key and BIP39 searches. Short Ethereum, TRON and onion searches also finish sooner.
+- OpenCL improves sustained OpenPGP and native TON throughput. Short OpenPGP searches finish sooner on CUDA.
+- Added a [comparison tool](tests/benchmark.py) for throughput and end-to-end timing. See the [measured results](README.md#measured-performance) for the differences between modes.
 
 ## 1.6.0 - 2026-12-22
 
