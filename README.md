@@ -71,7 +71,7 @@ vanity-generator --opencl --force onion --prefix abc --output onion-keys
 
 ## Measured performance
 
-We compared Windows Release builds against [the previous revision](https://github.com/Jinhong270/vanity-generator/commit/a8ed5839d3f97433f7f39e66f3b1177369a3b5f5) on the same NVIDIA GeForce RTX 5060 Ti. Each backend ran the same patterns with the old and new builds in alternating order.
+We compared the optimized Windows Release build with [the build before these optimizations](https://github.com/Jinhong270/vanity-generator/commit/a8ed5839d3f97433f7f39e66f3b1177369a3b5f5) on the same NVIDIA GeForce RTX 5060 Ti. Each backend ran the same patterns with the old and new builds in alternating order.
 
 | Workload | CUDA | OpenCL |
 | --- | --- | --- |
