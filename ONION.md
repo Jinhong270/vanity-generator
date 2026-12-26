@@ -100,7 +100,13 @@ HiddenServicePort 80 127.0.0.1:8080
 
 Restart Tor. The `hostname` file that Tor keeps in that folder must show the address you generated. On Windows, copy the files to the folder that `HiddenServiceDir` names in the `torrc` of your Tor Expert Bundle.
 
-Before you publish an address, check it with an independent implementation. `tools/verify_onion.py` is a self-contained Python script (no third-party packages, no network, it never prints the secret key). It recomputes the public key from the secret key, the address from the public key and compares them with the files:
+Use [`verify onion`](README.md#offline-verification) with the service directory containing both key files and `hostname`. Replace `YOUR_ADDRESS` with the 56-character name. The command checks the headers, the relationship between the keys and the hostname.
+
+```
+vanity-generator verify onion onion-keys/YOUR_ADDRESS.onion --expect YOUR_ADDRESS
+```
+
+For an independent offline check, `tools/verify_onion.py` recomputes the public key and address without displaying the secret key.
 
 ```
 python tools/verify_onion.py onion-keys/<address>.onion

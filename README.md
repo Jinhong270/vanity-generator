@@ -2,9 +2,9 @@
 
 GPU-accelerated vanity generator for **OpenPGP (GnuPG) keys**, **Ethereum addresses**, **TRON addresses**, **Solana addresses**, **TON addresses** and **Tor onion addresses**, with a live dashboard that shows search speed, board power, GPU voltage and energy efficiency. Command line only. Supports CUDA on NVIDIA GPUs and OpenCL on GPUs from AMD, Intel, NVIDIA and other vendors.
 
-Current version **v1.7.2**. Run `vanity-generator --version` to check your build. See [CHANGELOG.md](CHANGELOG.md) for the version history.
+Current version **v1.7.3**. Run `vanity-generator --version` to check your build. See [CHANGELOG.md](CHANGELOG.md) for the version history.
 
-Each of the seven commands has its own help.
+The same executable can [verify results offline](#offline-verification) and [benchmark your GPU](#gpu-benchmarks). Both features work without Python.
 
 | Command | What it does |
 | --- | --- |
@@ -15,6 +15,8 @@ Each of the seven commands has its own help.
 | `vanity-generator ton` | Generates V5R1 or V4R2 TON wallet addresses from Ed25519 keys, native TON phrases or BIP39 phrases. See [TON.md](TON.md) |
 | `vanity-generator onion` or `tor` | Generates a Tor v3 onion service key whose address starts, contains and/or ends with the characters you choose, saved as a ready to use `HiddenServiceDir`. See [ONION.md](ONION.md) |
 | `vanity-generator monitor` | Shows a live hardware view of the GPU (board power, voltage, temperature, clocks, load, memory) without running a search |
+| `vanity-generator verify <coin>` | Checks Ethereum, TRON, Solana, TON or Tor onion results on the CPU |
+| `vanity-generator --benchmark` or `-b` | Measures throughput or latency for one or more GPU workloads |
 
 ```
 vanity-generator help            overview of the commands
@@ -25,6 +27,8 @@ vanity-generator sol --help      options of the Solana generator
 vanity-generator ton --help      options of the TON generator
 vanity-generator onion --help    options of the onion generator
 vanity-generator monitor --help  options of the hardware monitor
+vanity-generator verify --help   supported inputs and address checks
+vanity-generator -b --help       benchmark cases, timing and comparison options
 vanity-generator --devices       list all OpenCL and CUDA devices
 vanity-generator --version       print the version
 ```
@@ -46,6 +50,52 @@ vanity-generator tor --prefix hello --output onion-keys
 vanity-generator gpg --prefix 8888 --suffix 6666 --uid "Alice <alice@example.org>" --output alice.asc --hide-secret
 vanity-generator monitor
 ```
+
+## Offline verification
+
+Run `verify` on a trusted machine. It checks the result locally without a GPU, network connection or Python installation. For Ethereum and TRON, enter the secret at the prompt or pass the name of a text export. Keep private keys and phrases off the command line.
+
+```powershell
+.\vanity-generator.exe verify eth
+.\vanity-generator.exe verify ethereum key --expect 0xYOUR_ADDRESS
+.\vanity-generator.exe verify tron mnemonic --expect YOUR_TRON_ADDRESS
+.\vanity-generator.exe verify tron vanity.secret
+.\vanity-generator.exe verify sol wallet.keypair.json
+.\vanity-generator.exe verify solana recovery.secret --ask-passphrase
+.\vanity-generator.exe verify ton ton.secret
+.\vanity-generator.exe verify onion .\onion-keys\YOUR_ADDRESS.onion
+```
+
+- `eth` and `tron` detect a private key or BIP39 phrase at the prompt. You can also specify `key` or `mnemonic`. For a phrase, enter the original passphrase or press Enter for none. Input stays hidden unless you choose `--visible`. Only `--show-key` prints a derived private key.
+- `sol` and `ton` accept text exports and JSON keypairs. Text verification checks the saved phrase, path or scheme, keypair and address. TON also checks the wallet version, network, public key, raw address and friendly address. JSON contains the keypair without the phrase.
+- `onion` (alias `tor`) takes the service directory containing `hs_ed25519_secret_key`, `hs_ed25519_public_key` and `hostname`. The expected address can include or omit `.onion`.
+- For a protected text export, add `--ask-passphrase` and enter the password once. All marked records in that file must use the same password. The generator and verifier accept up to 255 printable ASCII characters. `--passphrase` can expose a password in shell history.
+
+Wallet files can be up to 64 MiB. The verifier checks every record before printing addresses. Add `--expect` for a single result to get `MATCH` or `MISMATCH`. Ethereum and onion comparisons ignore case. A phrase can derive a valid address with a different passphrase, so provide the expected address to confirm recovery. The exit code is `0` on success, `1` for invalid data, an unreadable file or a mismatch, and `2` for a usage error.
+
+The built-in check shares the generator's CPU routines. Keep the [Python verifiers](tools) together for an independent offline check. For OpenPGP use GnuPG.
+
+## GPU benchmarks
+
+Both `--benchmark` and `-b` work before or after a generator name. Omit the name to run all 12 throughput cases. The default is one ten-second search per case on the automatically selected backend. Allow extra time for initialization and self-tests.
+
+```powershell
+.\vanity-generator.exe -b
+.\vanity-generator.exe eth --benchmark --duration 30s --log bench.csv
+.\vanity-generator.exe -b tron --mode mnemonic --words 24 --runs 3
+.\vanity-generator.exe --benchmark --case sol --case ton-native --backend both --seconds 15 --csv
+.\vanity-generator.exe -b --latency --backend opencl --runs 5
+```
+
+| Cases | Measurement |
+| --- | --- |
+| `eth`, `tron`, `tron-prefix`, `sol`, `ton`, `onion`, `gpg` | Key or fingerprint search with a fixed pattern. TRON defaults to a suffix. |
+| `eth-bip39`, `tron-bip39`, `sol-bip39`, `ton-bip39` | 12-word BIP39 searches |
+| `ton-native` | Completed addresses from valid native TON phrases |
+
+Use `--device` to select the GPU. `--backend` accepts `auto`, `cuda`, `opencl` or `both`. The explicit OpenCL benchmark uses `--opencl --force`. `--runs` reports the median and `--csv` includes the individual samples. Use `--log` for telemetry from a single throughput run. `--latency` times startup through export and exit for the six basic commands after a warmup. Press Ctrl+C to stop.
+
+Each run launches the selected executable in a private temporary working directory. Test keys are discarded and the benchmark removes its temporary OpenCL cache on exit. See [Comparing two builds](#comparing-two-builds) to compare versions.
 
 ## GPU selection
 
@@ -100,7 +150,7 @@ In an interactive terminal the generators draw a live panel under their output i
 Example of the overview (the numbers are made up, the layout is real):
 
 ```
- vanity-generator v1.7.2 · eth · private key                              00:04:12  ● RUNNING
+ vanity-generator v1.7.3 · eth · private key                              00:04:12  ● RUNNING
  NVIDIA GeForce RTX 5090 · CUDA sm_120 · 170 SM · 32 GB · PCIe Gen5 x16 · driver 581.42
  ───────────────────────────────────────────────────────────────────────────────────────────────
  SPEED       1.84 GH/s    ▅▆▇██▇▇██▇█▇▇▇█████▇██▇██▇██  avg 1.82 GH/s · peak 1.91 GH/s
@@ -155,7 +205,7 @@ The following options work across all seven commands.
 
 Box and block characters are used by default in Windows Terminal, VS Code and terminals with a UTF-8 locale. The legacy Windows console gets ASCII, because some fonts and East Asian code pages draw the box characters double wide; add `--unicode` if yours looks fine.
 
-`--duration` together with a pattern that cannot be found makes a simple benchmark, for example `vanity-generator eth --duration 30s --log bench.csv "0123456789abcdef0123456789abcdef01234567"`.
+Run `vanity-generator eth -b --duration 30s --log bench.csv` for a [timed benchmark](#gpu-benchmarks) with a built-in pattern.
 
 ### Telemetry log
 
@@ -178,7 +228,9 @@ Shows the hardware view of GPU number `n` (as listed by `nvidia-smi`, default 0)
 ## Project layout
 
 ```
-src/main.cpp          command dispatcher (gpg, eth, tron, sol, ton, onion, monitor, help, version)
+src/main.cpp          command dispatcher
+src/verify/           offline checks for keys, phrases, exported files and onion services
+src/benchmark/        throughput, latency and build comparisons
 src/common/           shared code: secure memory and random numbers, hashing, pattern parser, console input, formatting,
                       dashboard (session, render, term, telemetry, ui_options), version.h
 src/gpg/              OpenPGP generator: Ed25519, key packets, CUDA kernel, command line
@@ -238,6 +290,9 @@ cl /std:c++20 /EHsc /DVG_WITH_CUDA tests\backend.cpp src\common\gpu_backend.cpp 
 Use Python 3 to test the Release executable. Run each script with the backend for your setup. The TON verifier vectors also run without a GPU using `python tests/ton.py --backend offline`. Tests use temporary output directories and check generated addresses with the Python verifiers. GnuPG checks OpenPGP fingerprints when installed.
 
 ```powershell
+python tests/commands.py
+python tests/commands.py --backend cuda
+python tests/commands.py --backend opencl
 python tests/gpu.py --backend cuda
 python tests/gpu.py --backend opencl
 python tests/gpu.py --backend fallback
@@ -265,12 +320,12 @@ cl /std:c++20 /EHsc /utf-8 /O2 tests\security.cpp src\common\secure.cpp /Fe:x64\
 
 ### Comparing two builds
 
-Use [tests/benchmark.py](tests/benchmark.py) with two Release executables built for the same GPU. Put the baseline first. By default the script runs both backends, alternates the order of the builds, and reports the median of three ten-second searches in CSV. Use `--backend cuda` or `--backend opencl` to select just one. Both builds must use the same device index on that backend.
+Supply two trusted Release executables built for the same GPU. Put the baseline first. The comparison runs both executables, alternates their order and defaults to both backends with the median of three ten-second searches in CSV. Use `--backend cuda` or `--backend opencl` to select just one. Both builds must use the same device index on that backend. [tests/benchmark.py](tests/benchmark.py) remains available for scripted comparisons.
 
 ```powershell
-python tests/benchmark.py .\baseline.exe .\x64\Release\vanity-generator.exe --seconds 15 --runs 3
-python tests/benchmark.py .\baseline.exe .\x64\Release\vanity-generator.exe --backend opencl --case eth --case tron
-python tests/benchmark.py .\baseline.exe .\x64\Release\vanity-generator.exe --latency --runs 5
+.\vanity-generator.exe -b .\baseline.exe .\vanity-generator.exe --seconds 15 --runs 3
+.\vanity-generator.exe -b .\baseline.exe .\vanity-generator.exe --backend opencl --case eth --case tron
+.\vanity-generator.exe -b .\baseline.exe .\vanity-generator.exe --latency --runs 5
 ```
 
 Throughput uses the application's average candidates per second, excluding initialization and startup tests. Native TON counts completed addresses, so use longer runs for that case. `--latency` measures elapsed milliseconds for a short search from process start through export and exit, after one warmup per build. Each build has its own temporary working directory so it can reuse compiled OpenCL kernels across runs of the same case. A speedup above 1 means the candidate was faster. Keep the GPU idle between comparisons. Test keys go into separate temporary directories and are discarded.
@@ -485,7 +540,7 @@ vanity-generator tron --suffix 8888 --output vanity.secret --hide-secret
 vanity-generator tron --prefix TRX --suffix 66 --output vanity.secret --hide-secret
 ```
 
-See [TRON.md](TRON.md) for the patterns, options, difficulty and verification (`tools/verify_tron.py`).
+Use `vanity-generator verify tron vanity.secret` to check the saved file. See [TRON.md](TRON.md) for the patterns, options, difficulty and independent verification.
 
 ## Solana addresses (`vanity-generator sol`)
 
@@ -495,7 +550,7 @@ Use `sol` or `solana` to generate a random Ed25519 keypair or search for a case-
 vanity-generator sol --keypair wallet.keypair.json --hide-secret
 vanity-generator solana "A*88" --count 3 --output sol.secret --hide-secret
 vanity-generator sol --mode mnemonic --words 24 --ask-passphrase --suffix 7 --output phrase.secret --hide-secret
-python tools/verify_solana.py phrase.secret --ask-passphrase
+vanity-generator verify sol phrase.secret --ask-passphrase
 ```
 
 In mnemonic mode, `--output` saves the phrase, derivation path, address and Base58 private key. The optional `--keypair` JSON contains only the keypair. Both files are unencrypted. Keep the passphrase separately. See [SOLANA.md](SOLANA.md) for patterns, output formats and verification.
@@ -508,7 +563,7 @@ Use `ton` for a workchain 0 wallet. The default is V5R1 on mainnet with a non-bo
 vanity-generator ton "UQA*88" --count 3 --output ton.secret --hide-secret
 vanity-generator ton --wallet v4r2 --bounceable --prefix EQC --keypair ton.keypair.json --hide-secret
 vanity-generator ton --mode mnemonic --output recovery.secret --hide-secret
-python tools/verify_ton.py recovery.secret
+vanity-generator verify ton recovery.secret
 ```
 
 Key mode uses a random Ed25519 seed. Mnemonic mode defaults to a 24-word native TON phrase. Use `--words 12` for BIP39 or `--mnemonic-type bip39 --words 24` for 24-word BIP39. Both BIP39 lengths use `m/44'/607'/0'`. Keep the wallet version, network, derivation scheme and any password for recovery. Both export formats contain unencrypted signing keys. See [TON.md](TON.md) for patterns, passwords and verification.

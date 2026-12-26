@@ -103,7 +103,15 @@ In key mode there is no `path` and no `mnemonic` line. The private key is printe
 - Key mode: import the private key (64 hexadecimal digits) into your wallet, for example "Import wallet / Private key" in TronLink.
 - Mnemonic mode: import the recovery phrase into a wallet that derives its first account at `m/44'/195'/0'/0/0`.
 
-Before you put funds on a vanity address, check it with an independent implementation on an offline machine. `tools/verify_tron.py` recomputes the address from a private key or a recovery phrase (it needs `tools/verify_eth.py` in the same folder and no third-party packages):
+Run [`verify tron`](README.md#offline-verification) to check a text export or enter the secret at a hidden prompt. Add `--ask-passphrase` for a protected text export. The full address comparison is case-sensitive.
+
+```
+vanity-generator verify tron vanity.secret
+vanity-generator verify tron key --expect YOUR_TRON_ADDRESS
+vanity-generator verify tron mnemonic --expect YOUR_TRON_ADDRESS
+```
+
+For an independent offline check, `tools/verify_tron.py` recomputes the address from a private key or a recovery phrase. Keep `tools/verify_eth.py` in the same directory.
 
 ```
 python tools/verify_tron.py key --expect T<address>

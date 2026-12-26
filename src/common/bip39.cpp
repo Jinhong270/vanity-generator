@@ -69,15 +69,15 @@ bool validate_passphrase(const char* passphrase, size_t passphrase_size, std::st
 
 bool bip39_make_params(uint32_t words, const char* passphrase, size_t passphrase_size, MnemonicParams& params, std::string& error)
 {
-    if (words != 12 && words != 24) {
-        error = "the mnemonic length must be 12 or 24 words";
+    if (words < 12 || words > 24 || words % 3 != 0) {
+        error = "the mnemonic length must be 12, 15, 18, 21 or 24 words";
         return false;
     }
     if (!validate_passphrase(passphrase, passphrase_size, error)) {
         return false;
     }
     params = MnemonicParams{};
-    params.entropy_len = words == 12 ? 16u : 32u;
+    params.entropy_len = words / 3u * 4u;
     SecureBytes message;
     message.reserve(512);
     const std::string label = "mnemonic";

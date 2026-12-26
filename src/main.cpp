@@ -12,6 +12,8 @@
 #include <shellapi.h>
 #endif
 
+#include "benchmark/benchmark.h"
+#include "common/command.h"
 #include "common/gpu_backend.h"
 #include "common/gpu_options.h"
 #include "common/secure.h"
@@ -30,6 +32,7 @@
 #include "ton/ton_main.h"
 #include "tron/tron_cli.h"
 #include "tron/tron_main.h"
+#include "verify/verify.h"
 
 namespace {
 
@@ -84,6 +87,7 @@ void print_main_usage(std::ostream& out)
            "  sol      Solana address with an optional vanity pattern (alias: solana)\n"
            "  ton      TON wallet address with an optional vanity pattern (V5R1 or V4R2)\n"
            "  onion    Tor v3 onion address with a vanity prefix, middle and/or suffix (alias: tor)\n"
+           "  verify   check an eth, tron, sol, ton or onion result offline on the CPU\n"
            "  monitor  live GPU hardware view: board power, voltage, temperature, clocks\n"
            "  help     show the help of a command, for example: vanity-generator help eth\n"
            "  version  print the version\n"
@@ -94,20 +98,6 @@ void print_main_usage(std::ostream& out)
     print_gpu_usage(out);
     out << "\n"
            "Run \"vanity-generator <command> --help\" for the options of a command.\n";
-}
-
-std::string canonical_command(const std::string& name)
-{
-    if (name == "ethereum") {
-        return "eth";
-    }
-    if (name == "solana") {
-        return "sol";
-    }
-    if (name == "tor") {
-        return "onion";
-    }
-    return name;
 }
 
 int run(std::vector<std::string>& args)
@@ -171,6 +161,10 @@ int run(std::vector<std::string>& args)
             print_ui_usage(std::cout);
         } else if (topic == "monitor") {
             print_monitor_usage(std::cout);
+        } else if (topic == "verify") {
+            print_verify_usage(std::cout);
+        } else if (topic == "benchmark" || topic == "--benchmark" || topic == "-b") {
+            print_benchmark_usage(std::cout);
         } else {
             std::cerr << "error: unknown help topic\n\n";
             print_main_usage(std::cerr);
@@ -189,7 +183,11 @@ int run(std::vector<std::string>& args)
         secure_clear(args[i]);
     }
     int result = 2;
-    if (command == "gpg" || command == "eth" || command == "tron" || command == "sol" || command == "ton" || command == "onion" || command == "monitor") {
+    if (command == "verify") {
+        result = verify_main(sub);
+    } else if (command == "--benchmark" || command == "-b" || (is_generator(command) && benchmark_requested(sub))) {
+        result = benchmark_main(sub, command);
+    } else if (is_generator(command) || command == "monitor") {
         std::string error;
         if (!extract_ui_options(sub, global_ui_options(), error)) {
             std::cerr << "error: " << error << "\n";

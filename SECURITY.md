@@ -4,6 +4,12 @@
 
 vanity-generator creates OpenPGP, Ethereum, TRON, Solana, TON and Tor onion service private keys, so its design is deliberately conservative. This project has not been independently audited. Review the source before using generated keys for anything important, and always verify a result with an independent tool before you trust it with funds (`tools/verify_eth.py` for Ethereum, `tools/verify_tron.py` for TRON, `tools/verify_solana.py` for Solana, `tools/verify_ton.py` for TON, `tools/verify_onion.py` and Tor itself for onion services, GnuPG itself for OpenPGP).
 
+## Offline checks and benchmarks
+
+`verify` recomputes addresses locally with the generator's CPU routines. Use the separate Python tools for an independent implementation. Keep private keys and phrases out of arguments. Input at the prompt is hidden by default. `--visible` echoes interactive input and `--show-key` prints the derived Ethereum or TRON private key. Both can expose secrets in the terminal.
+
+`--benchmark` and `-b` run fixed workloads in private temporary directories. Latency tests export disposable keys. Normal completion removes these files and the temporary OpenCL cache. A forced shutdown can leave `vg-benchmark-*` directories in the system temporary folder. Only supply trusted executables for comparison, as both run under your account.
+
 ## Design guarantees for all commands
 
 - **Randomness.** Every secret starts from bytes taken directly from the operating system CSPRNG (`BCryptGenRandom` with the system preferred RNG on Windows, `getrandom` on Linux). The program exits immediately, without a crash report, if the generator fails and refuses to start if two consecutive draws are identical or all zero. No pseudo random generator, user supplied seed, clock value or counter is used for key material. Where a private key must lie in a range (secp256k1), it is drawn again until it does (rejection sampling, no modulo bias).

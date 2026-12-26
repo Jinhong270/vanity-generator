@@ -1,6 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
+    <Filter Include="Source Files\benchmark">
+      <UniqueIdentifier>{BE086079-196D-4F9F-93D9-F912B0718D5A}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\verify">
+      <UniqueIdentifier>{A52AC400-DF57-4A62-9421-B77BDC85CB5C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Header Files\benchmark">
+      <UniqueIdentifier>{6597BABD-E975-44FD-B1E6-F05A55162715}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Header Files\verify">
+      <UniqueIdentifier>{A1CDBBB2-EC19-4156-BC24-97C451FED7EA}</UniqueIdentifier>
+    </Filter>
     <Filter Include="CUDA Files">
       <UniqueIdentifier>{65E4863D-B258-5166-9508-78A7EF587D9D}</UniqueIdentifier>
       <Extensions>cu;cuh</Extensions>
@@ -86,6 +98,24 @@
   <ItemGroup>
     <ClCompile Include="src\main.cpp">
       <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\benchmark\benchmark.cpp">
+      <Filter>Source Files\benchmark</Filter>
+    </ClCompile>
+    <ClCompile Include="src\benchmark\options.cpp">
+      <Filter>Source Files\benchmark</Filter>
+    </ClCompile>
+    <ClCompile Include="src\common\process.cpp">
+      <Filter>Source Files\common</Filter>
+    </ClCompile>
+    <ClCompile Include="src\verify\exports.cpp">
+      <Filter>Source Files\verify</Filter>
+    </ClCompile>
+    <ClCompile Include="src\verify\verify_main.cpp">
+      <Filter>Source Files\verify</Filter>
+    </ClCompile>
+    <ClCompile Include="src\verify\wallet.cpp">
+      <Filter>Source Files\verify</Filter>
     </ClCompile>
     <ClCompile Include="src\common\bip39.cpp">
       <Filter>Source Files\common</Filter>
@@ -224,6 +254,24 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="src\benchmark\benchmark.h">
+      <Filter>Header Files\benchmark</Filter>
+    </ClInclude>
+    <ClInclude Include="src\benchmark\options.h">
+      <Filter>Header Files\benchmark</Filter>
+    </ClInclude>
+    <ClInclude Include="src\common\command.h">
+      <Filter>Header Files\common</Filter>
+    </ClInclude>
+    <ClInclude Include="src\common\process.h">
+      <Filter>Header Files\common</Filter>
+    </ClInclude>
+    <ClInclude Include="src\verify\verify.h">
+      <Filter>Header Files\verify</Filter>
+    </ClInclude>
+    <ClInclude Include="src\verify\wallet.h">
+      <Filter>Header Files\verify</Filter>
+    </ClInclude>
     <ClInclude Include="src\common\base58.h">
       <Filter>Header Files\common</Filter>
     </ClInclude>

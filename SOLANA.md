@@ -6,10 +6,10 @@
 
 ```powershell
 .\vanity-generator.exe sol "A*88" --keypair wallet.keypair.json --hide-secret
-python tools/verify_solana.py wallet.keypair.json
+.\vanity-generator.exe verify sol wallet.keypair.json
 ```
 
-The first command searches for an address starting with `A` and ending in `88`. Omit `"A*88"` for a random address. The second command derives the public key again from the saved seed. Compare the entire printed address with the generator's result. To check it automatically, add `--expect <address>` to the verifier. Keep the bundled Python 3 scripts in the same directory. The verifier imports the BIP39 word list and Ed25519 routines from `verify_eth.py` and `verify_onion.py`.
+The first command searches for an address starting with `A` and ending in `88`. Omit `"A*88"` for a random address. [`verify sol`](README.md#offline-verification) derives the public key again from the saved seed. Add `--expect <address>` to check the entire address. For an independent check, run `python tools/verify_solana.py wallet.keypair.json` with the bundled Python scripts together in the same directory.
 
 **Keep the keypair file private.** Both export formats contain an unencrypted signing key. Use `--hide-secret` to keep it out of terminal output. A file write failure stops the search.
 
@@ -19,19 +19,19 @@ The default `--mode key` uses an independent random Ed25519 seed. Choose `--mode
 
 ```powershell
 .\vanity-generator.exe sol --mode mnemonic --suffix 7 --output sol.secret --hide-secret
-python tools/verify_solana.py sol.secret
+.\vanity-generator.exe verify sol sol.secret
 ```
 
 To use an optional BIP39 passphrase and export the same key as a Solana CLI JSON file, run the following commands.
 
 ```powershell
 .\vanity-generator.exe solana --mode mnemonic --words 24 --ask-passphrase --output recovery.secret --keypair recovery.keypair.json --hide-secret
-python tools/verify_solana.py recovery.secret --ask-passphrase
-python tools/verify_solana.py recovery.keypair.json
+.\vanity-generator.exe verify sol recovery.secret --ask-passphrase
+.\vanity-generator.exe verify sol recovery.keypair.json
 ```
 
 - Restore the phrase with the same passphrase and [Solana derivation path](https://solana.com/developers/cookbook/wallets/restore-from-mnemonic) `m/44'/501'/0'/0'`. The generator uses [SLIP-0010 Ed25519](https://github.com/satoshilabs/slips/blob/master/slip-0010.md) with four hardened steps. Wallets can use different paths. Compare the complete restored address.
-- `--ask-passphrase` prompts twice without echo. A passphrase can contain up to 255 printable ASCII characters. `--passphrase <text>` can expose it in shell history. The passphrase is never saved. A different passphrase derives a different key.
+- `--ask-passphrase` prompts twice during generation and once during verification, without echo. A passphrase can contain up to 255 printable ASCII characters. `--passphrase <text>` can expose it in shell history. The passphrase is never saved. A different passphrase derives a different key.
 - **A passphrase does not encrypt either file.** Anyone who has the exported private key can use it without the phrase or passphrase. Protect both files.
 - The verifier checks the word count, word list, checksum, derived seed, public key and address. Save batches with different passphrases in separate files. Each verification run takes one passphrase for all marked records.
 - `--count` works with text output. To export both formats for one match, give `--output` and `--keypair` different paths. With `--hide-secret`, mnemonic mode requires `--output` because JSON cannot preserve the phrase.
@@ -66,7 +66,7 @@ Key mode accepts one file option. Without `--hide-secret`, the console shows the
 
 ```powershell
 .\vanity-generator.exe solana --suffix 88 --count 3 --output sol.secret --hide-secret
-python tools/verify_solana.py sol.secret
+.\vanity-generator.exe verify sol sol.secret
 ```
 
 ## GPU and runtime options

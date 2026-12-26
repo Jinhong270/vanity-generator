@@ -71,7 +71,15 @@ Each saved result contains the address, mode and private key (`0x` followed by 6
 
 Keep the output private. The repository ignores `*.secret` files, but anyone who can read one can see its contents. Without `--hide-secret`, the program also prints secrets to the console.
 
-To check a result offline, use [tools/verify_eth.py](tools/verify_eth.py) with Python 3.8 or newer. It uses the standard library and prompts for the secret. Choose the command for your mode and replace `0xYOUR_ADDRESS` with the complete address, including `0x`.
+Run [`verify eth`](README.md#offline-verification) to check an export or type a private key or recovery phrase at a hidden prompt. Use `--ask-passphrase` when a saved phrase requires a passphrase. Replace `0xYOUR_ADDRESS` with the complete address, including `0x`.
+
+```
+vanity-generator verify eth vanity.secret
+vanity-generator verify eth key --expect 0xYOUR_ADDRESS
+vanity-generator verify eth mnemonic --expect 0xYOUR_ADDRESS
+```
+
+For an independent offline check, use [tools/verify_eth.py](tools/verify_eth.py) with Python 3.8 or newer. It uses the standard library and prompts for the secret.
 
 ```
 python tools/verify_eth.py key --expect 0xYOUR_ADDRESS

@@ -1,5 +1,7 @@
 #include "telemetry.h"
 
+#include "process.h"
+
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -342,100 +344,7 @@ PathString find_smi()
 
 bool run_capture(const PathString& exe, const std::vector<std::string>& args, std::string& output, unsigned timeout_ms)
 {
-    SECURITY_ATTRIBUTES attributes = {};
-    attributes.nLength = sizeof(attributes);
-    attributes.bInheritHandle = TRUE;
-    HANDLE read_end = nullptr;
-    HANDLE write_end = nullptr;
-    if (CreatePipe(&read_end, &write_end, &attributes, 0) == 0) {
-        return false;
-    }
-    const bool private_reader = SetHandleInformation(read_end, HANDLE_FLAG_INHERIT, 0) != 0;
-    HANDLE null_in = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &attributes, OPEN_EXISTING,
-                                 FILE_ATTRIBUTE_NORMAL, nullptr);
-    HANDLE null_err = CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &attributes, OPEN_EXISTING,
-                                  FILE_ATTRIBUTE_NORMAL, nullptr);
-    STARTUPINFOEXW startup = {};
-    startup.StartupInfo.cb = sizeof(startup);
-    startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-    startup.StartupInfo.hStdInput = null_in;
-    startup.StartupInfo.hStdOutput = write_end;
-    startup.StartupInfo.hStdError = null_err;
-    std::wstring command = L"\"" + exe + L"\"";
-    for (const std::string& arg : args) {
-        command += L" ";
-        command += std::wstring(arg.begin(), arg.end());
-    }
-    PROCESS_INFORMATION process = {};
-    BOOL created = FALSE;
-    SIZE_T size = 0;
-    InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
-    std::vector<unsigned char> storage(size);
-    startup.lpAttributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
-    if (private_reader && null_in != INVALID_HANDLE_VALUE && null_err != INVALID_HANDLE_VALUE && size &&
-        InitializeProcThreadAttributeList(startup.lpAttributeList, 1, 0, &size)) {
-        HANDLE handles[] = {null_in, write_end, null_err};
-        if (UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles, sizeof(handles),
-                                      nullptr, nullptr)) {
-            const auto directory = exe.substr(0, exe.find_last_of(L'\\'));
-            created = CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, TRUE,
-                                     CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr, directory.c_str(),
-                                     &startup.StartupInfo, &process);
-        }
-        DeleteProcThreadAttributeList(startup.lpAttributeList);
-    }
-    CloseHandle(write_end);
-    if (null_in != INVALID_HANDLE_VALUE) {
-        CloseHandle(null_in);
-    }
-    if (null_err != INVALID_HANDLE_VALUE) {
-        CloseHandle(null_err);
-    }
-    if (created == 0) {
-        CloseHandle(read_end);
-        return false;
-    }
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
-    auto drain = [&]() {
-        while (std::chrono::steady_clock::now() < deadline) {
-            DWORD available = 0;
-            if (!PeekNamedPipe(read_end, nullptr, 0, nullptr, &available, nullptr)) {
-                return GetLastError() == ERROR_BROKEN_PIPE;
-            }
-            if (!available) {
-                return true;
-            }
-            char buffer[1024];
-            DWORD got = 0;
-            const DWORD want = available < sizeof(buffer) ? available : static_cast<DWORD>(sizeof(buffer));
-            if (!ReadFile(read_end, buffer, want, &got, nullptr) || !got || output.size() + got > kCaptureLimit) {
-                return false;
-            }
-            output.append(buffer, got);
-        }
-        return false;
-    };
-    bool ok = false;
-    for (;;) {
-        if (!drain()) {
-            TerminateProcess(process.hProcess, 1);
-            break;
-        }
-        const DWORD state = WaitForSingleObject(process.hProcess, 20);
-        if (state == WAIT_OBJECT_0) {
-            DWORD code = 1;
-            ok = drain() && GetExitCodeProcess(process.hProcess, &code) && code == 0;
-            break;
-        }
-        if (state != WAIT_TIMEOUT) {
-            TerminateProcess(process.hProcess, 1);
-            break;
-        }
-    }
-    CloseHandle(process.hProcess);
-    CloseHandle(process.hThread);
-    CloseHandle(read_end);
-    return ok;
+    return capture_process(exe, args, exe.substr(0, exe.find_last_of(L'\\')), output, timeout_ms);
 }
 
 #else

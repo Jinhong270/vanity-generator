@@ -3,6 +3,14 @@
 All notable changes to this project are listed here. The project follows [Semantic Versioning](https://semver.org/).
 `vanity-generator --version` prints the version of the binary.
 
+## 1.7.3 - 2026-12-26
+
+### Added
+
+- [Offline verification](README.md#offline-verification) with `verify eth`, `verify tron`, `verify sol`, `verify ton` and `verify onion`. Check a private key or recovery phrase at a hidden prompt, a saved wallet export or a Tor service folder. Use `--expect` to compare one complete address.
+- [GPU benchmarks](README.md#gpu-benchmarks) with `--benchmark` or `-b`. Run all 12 workloads or select individual cases, repeat runs, compare two builds and export CSV. The six basic commands also support end-to-end latency tests.
+- Both features run from the Windows executable without Python. The bundled Python scripts remain available for independent verification and comparisons.
+
 ## 1.7.2 - 2026-12-26
 
 ### Added

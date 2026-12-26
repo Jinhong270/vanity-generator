@@ -6,12 +6,12 @@
 
 ```powershell
 .\vanity-generator.exe ton "UQA*88" --output ton.secret --hide-secret
-python tools/verify_ton.py ton.secret
+.\vanity-generator.exe verify ton ton.secret
 ```
 
 This searches for an address starting with `UQA` and ending in `88`. Omit the pattern for a random address. Use a new file for a single result or add `--count 3` to append three matches. The verifier prints the address it derives from each saved key. For one wallet, add `--expect <address>` to compare the entire friendly address.
 
-**Both text and JSON files contain unencrypted signing keys.** Use `--hide-secret` to keep secrets out of the console. Store exports privately. Run the verifier offline with the bundled `verify_eth.py` and `verify_onion.py` in the same directory. It uses only the Python standard library and those two modules.
+**Both text and JSON files contain unencrypted signing keys.** Use `--hide-secret` to keep secrets out of the console. Store exports privately. [`verify ton`](README.md#offline-verification) runs locally on the CPU. For an independent check, run `python tools/verify_ton.py ton.secret` with the bundled `verify_eth.py` and `verify_onion.py` in the same directory as the script.
 
 ## Wallet and address format
 
@@ -56,13 +56,13 @@ The default `--mode key` starts each wallet from an independent, random 32-byte 
 
 ```powershell
 .\vanity-generator.exe ton --mode mnemonic --output recovery.secret --hide-secret
-python tools/verify_ton.py recovery.secret
+.\vanity-generator.exe verify ton recovery.secret
 .\vanity-generator.exe ton --mode mnemonic --words 12 --ask-passphrase --output bip39.secret --keypair ton.keypair.json --hide-secret
-python tools/verify_ton.py bip39.secret --ask-passphrase
-python tools/verify_ton.py ton.keypair.json
+.\vanity-generator.exe verify ton bip39.secret --ask-passphrase
+.\vanity-generator.exe verify ton ton.keypair.json
 ```
 
-- `--ask-passphrase` prompts twice without echo. Enter the same TON password or BIP39 passphrase when verifying or restoring. The program accepts up to 255 printable ASCII characters. Passing it with `--passphrase` may expose it in shell history or process listings.
+- `--ask-passphrase` prompts twice during generation and once during verification, without echo. Enter the same TON password or BIP39 passphrase when verifying or restoring. The program accepts up to 255 printable ASCII characters. Passing it with `--passphrase` may expose it in shell history or process listings.
 - Native TON uses its own seed checks. The [TON SDK](https://github.com/ton-org/ton-crypto/blob/master/src/mnemonic/mnemonic.ts) also checks the password marker for a password-enabled phrase. `--mnemonic-type ton` requires 24 words. Native searches count only valid phrases that reached address matching.
 - The text record identifies the derivation scheme. Use wallet software that supports that scheme, wallet version, network and optional password. Verify the full restored address. Keep the password separately. It is never saved and does not encrypt the exported key.
 - `--output` appends a friendly address, raw address, wallet version, network, public key and private key for every match. Mnemonic mode also saves the derivation scheme and phrase. Keep batches with different passwords in separate files.

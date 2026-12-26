@@ -18,8 +18,10 @@ constexpr size_t kMaxSecretLine = 1024;
 
 #if defined(_WIN32)
 
-bool read_console_line(HANDLE input, SecureString& out, std::string& error)
+bool read_console_line(HANDLE input, SecureString& out, std::string& error, bool visible)
 {
+    HANDLE display = GetStdHandle(STD_ERROR_HANDLE);
+    DWORD written = 0;
     wchar_t unit = 0;
     bool done = false;
     bool ok = false;
@@ -34,6 +36,9 @@ bool read_console_line(HANDLE input, SecureString& out, std::string& error)
         } else if (unit == L'\b' || unit == 0x7F) {
             if (!out.empty()) {
                 out.pop_back();
+                if (visible) {
+                    WriteConsoleW(display, L"\b \b", 3, &written, nullptr);
+                }
             }
         } else if (unit >= 0x20) {
             if (out.size() >= kMaxSecretLine) {
@@ -41,6 +46,9 @@ bool read_console_line(HANDLE input, SecureString& out, std::string& error)
                 done = true;
             } else {
                 out.push_back(unit < 0x80 ? static_cast<char>(unit) : static_cast<char>(0x80));
+                if (visible) {
+                    WriteConsoleW(display, &unit, 1, &written, nullptr);
+                }
             }
         }
     }
@@ -122,7 +130,7 @@ bool read_fd_line(SecureString& out, std::string& error)
 
 }
 
-bool read_secret_line(const std::string& prompt, SecureString& out, std::string& error)
+bool read_secret_line(const std::string& prompt, SecureString& out, std::string& error, bool visible)
 {
     secure_clear(out);
     out.reserve(kMaxSecretLine + 1);
@@ -137,12 +145,12 @@ bool read_secret_line(const std::string& prompt, SecureString& out, std::string&
     if (input == nullptr || input == INVALID_HANDLE_VALUE) {
         error = "could not read the passphrase";
     } else if (GetConsoleMode(input, &mode)) {
-        const DWORD hidden = (mode | ENABLE_PROCESSED_INPUT) & ~static_cast<DWORD>(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT);
-        if (!SetConsoleMode(input, hidden)) {
+        const DWORD raw = (mode | ENABLE_PROCESSED_INPUT) & ~static_cast<DWORD>(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT);
+        if (!SetConsoleMode(input, raw)) {
             error = "could not disable passphrase echo";
         } else {
             show_prompt();
-            ok = read_console_line(input, out, error);
+            ok = read_console_line(input, out, error, visible);
             if (!SetConsoleMode(input, mode)) {
                 error = "could not restore console input mode";
                 ok = false;
@@ -159,16 +167,22 @@ bool read_secret_line(const std::string& prompt, SecureString& out, std::string&
     termios saved;
     if (tcgetattr(STDIN_FILENO, &saved) == 0) {
         termios hidden = saved;
-        hidden.c_lflag &= ~static_cast<tcflag_t>(ECHO);
+        if (visible) {
+            hidden.c_lflag |= ECHO;
+        } else {
+            hidden.c_lflag &= ~static_cast<tcflag_t>(ECHO);
+        }
         if (tcsetattr(STDIN_FILENO, TCSANOW, &hidden) != 0) {
             error = "could not disable passphrase echo";
         } else {
-            if (tcgetattr(STDIN_FILENO, &hidden) != 0 || (hidden.c_lflag & ECHO) != 0) {
+            if (tcgetattr(STDIN_FILENO, &hidden) != 0 || (!visible && (hidden.c_lflag & ECHO) != 0)) {
                 error = "could not disable passphrase echo";
             } else {
                 show_prompt();
                 ok = read_fd_line(out, error);
-                std::fputs("\n", stderr);
+                if (!visible) {
+                    std::fputs("\n", stderr);
+                }
             }
             if (tcsetattr(STDIN_FILENO, TCSANOW, &saved) != 0) {
                 error = "could not restore terminal input mode";

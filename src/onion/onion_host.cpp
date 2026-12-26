@@ -399,6 +399,26 @@ SecureBytes onion_public_key_file(const Ed25519Public& pub)
     return out;
 }
 
+bool onion_check_key_files(const SecureString& secret, const SecureString& public_file, Ed25519Public& pub, std::string& error)
+{
+    if (secret.size() != sizeof(kSecretHeader) + 64 || public_file.size() != sizeof(kPublicHeader) + 32 ||
+        std::memcmp(secret.data(), kSecretHeader, sizeof(kSecretHeader)) != 0 ||
+        std::memcmp(public_file.data(), kPublicHeader, sizeof(kPublicHeader)) != 0) {
+        error = "invalid Tor key file size or header";
+        return false;
+    }
+    const auto* scalar = reinterpret_cast<const uint8_t*>(secret.data() + sizeof(kSecretHeader));
+    if (!onion_public_from_scalar(scalar, pub)) {
+        error = "invalid Tor secret scalar";
+        return false;
+    }
+    if (std::memcmp(public_file.data() + sizeof(kPublicHeader), pub.data(), pub.size()) != 0) {
+        error = "the Tor public key does not belong to the secret key";
+        return false;
+    }
+    return true;
+}
+
 bool onion_prepare_output(const std::string& base, std::string& error)
 {
     if (!create_private_directory(base, false, error)) {

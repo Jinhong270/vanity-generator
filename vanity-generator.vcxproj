@@ -117,6 +117,12 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="src\main.cpp" />
+    <ClCompile Include="src\benchmark\benchmark.cpp" />
+    <ClCompile Include="src\benchmark\options.cpp" />
+    <ClCompile Include="src\common\process.cpp" />
+    <ClCompile Include="src\verify\exports.cpp" />
+    <ClCompile Include="src\verify\verify_main.cpp" />
+    <ClCompile Include="src\verify\wallet.cpp" />
     <ClCompile Include="src\common\bip39.cpp" />
     <ClCompile Include="src\common\ed25519_cli.cpp" />
     <ClCompile Include="src\common\ed25519_wallet.cpp" />
@@ -164,6 +170,12 @@
     <ClCompile Include="src\monitor\monitor_main.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="src\benchmark\benchmark.h" />
+    <ClInclude Include="src\benchmark\options.h" />
+    <ClInclude Include="src\common\command.h" />
+    <ClInclude Include="src\common\process.h" />
+    <ClInclude Include="src\verify\verify.h" />
+    <ClInclude Include="src\verify\wallet.h" />
     <ClInclude Include="src\common\base58.h" />
     <ClInclude Include="src\common\bip39.h" />
     <ClInclude Include="src\common\ed25519_cli.h" />

@@ -233,6 +233,13 @@ TonAddress ton_address(const Ed25519Public& pub, const TonTarget& target)
     return result;
 }
 
+TonAddress ton_address(const Ed25519Public& pub, const TonOptions& options)
+{
+    TonTarget target{};
+    set_wallet(options, target);
+    return ton_address(pub, target);
+}
+
 bool ton_make_params(const TonOptions& options, MnemonicParams& params, std::string& error)
 {
     const auto& pass = options.passphrase;

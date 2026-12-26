@@ -32,3 +32,4 @@ bool parse_ton_pattern(const TonOptions& options, TonPattern& pattern, std::stri
 bool ton_text_matches(const TonPattern& pattern, const std::string& address);
 bool ton_make_params(const TonOptions& options, MnemonicParams& params, std::string& error);
 TonAddress ton_address(const Ed25519Public& pub, const TonTarget& target);
+TonAddress ton_address(const Ed25519Public& pub, const TonOptions& options);
