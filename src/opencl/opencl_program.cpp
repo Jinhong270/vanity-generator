@@ -67,6 +67,7 @@ bool search_source(GpuTask task, std::string& source, std::string& error)
             return false;
         }
     }
+    std::erase(source, '\r');
     return true;
 }
 
