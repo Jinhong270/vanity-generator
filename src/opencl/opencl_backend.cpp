@@ -83,8 +83,7 @@ public:
         if (!cl_check(status, "command queue creation", error)) {
             return false;
         }
-        std::fprintf(stderr, "OpenCL: building the search kernel for %s ...\n", info.name.c_str());
-        kernel_ = build_search_kernel(context_, device.id, task_, advance_, error);
+        kernel_ = build_search_kernel(context_, device, task_, advance_, error);
         if (!kernel_) {
             return false;
         }

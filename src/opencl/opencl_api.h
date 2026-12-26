@@ -11,6 +11,7 @@
 
 #define VG_OPENCL_FUNCTIONS(F) \
     F(clGetPlatformIDs) \
+    F(clGetPlatformInfo) \
     F(clGetDeviceIDs) \
     F(clGetDeviceInfo) \
     F(clCreateContext) \
@@ -18,7 +19,9 @@
     F(clCreateCommandQueue) \
     F(clReleaseCommandQueue) \
     F(clCreateProgramWithSource) \
+    F(clCreateProgramWithBinary) \
     F(clBuildProgram) \
+    F(clGetProgramInfo) \
     F(clGetProgramBuildInfo) \
     F(clReleaseProgram) \
     F(clCreateKernel) \

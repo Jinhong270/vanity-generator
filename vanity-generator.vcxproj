@@ -61,7 +61,7 @@
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>bcrypt.lib;dxgi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>bcrypt.lib;crypt32.lib;dxgi.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <CudaCompile>
       <TargetMachinePlatform>64</TargetMachinePlatform>
@@ -89,7 +89,7 @@
       <OptimizeReferences>true</OptimizeReferences>
       <RandomizedBaseAddress>true</RandomizedBaseAddress>
       <DataExecutionPrevention>true</DataExecutionPrevention>
-      <AdditionalDependencies>bcrypt.lib;dxgi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>bcrypt.lib;crypt32.lib;dxgi.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <CudaCompile>
       <TargetMachinePlatform>64</TargetMachinePlatform>
@@ -125,6 +125,7 @@
     <ClCompile Include="src\common\gpu_backend.cpp" />
     <ClCompile Include="src\common\gpu_options.cpp" />
     <ClCompile Include="src\opencl\opencl_backend.cpp" />
+    <ClCompile Include="src\opencl\opencl_cache.cpp" />
     <ClCompile Include="src\opencl\opencl_devices.cpp" />
     <ClCompile Include="src\opencl\opencl_program.cpp" />
     <ClCompile Include="src\common\hash.cpp" />
@@ -176,6 +177,7 @@
     <ClInclude Include="src\common\gpu_policy.h" />
     <ClInclude Include="src\opencl\opencl_api.h" />
     <ClInclude Include="src\opencl\opencl_backend.h" />
+    <ClInclude Include="src\opencl\opencl_cache.h" />
     <ClInclude Include="src\opencl\opencl_program.h" />
     <ClInclude Include="src\eth\key_search.h" />
     <ClInclude Include="src\common\cuda_backend.h" />

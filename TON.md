@@ -73,6 +73,6 @@ python tools/verify_ton.py ton.keypair.json
 
 Set `--threads` from 1 to 256 to limit the number of CPU workers that verify a batch of matches. The default uses the available hardware threads, up to 256. Results are saved in the order found.
 
-Run `vanity-generator help ton` for [GPU selection](README.md#gpu-selection), dashboard, pause, duration and logging options. Both backends run known-answer tests before searching. On OpenCL the driver first builds the kernel. The search timer starts after initialization and self-tests.
+Run `vanity-generator help ton` for [GPU selection](README.md#gpu-selection), dashboard, pause, duration and logging options. Both backends run known-answer tests before searching. OpenCL loads a [cached kernel](README.md#opencl-kernel-cache) when available and builds it from source otherwise. The search timer starts after initialization and self-tests.
 
 The CPU re-derives each match before export. The GPU receives random seeds or phrase entropy and any padded password data. Both backends clear their input, password and intermediate seed buffers. CUDA attempts a final sweep of free device memory unless you pass `--no-gpu-sweep`. See [SECURITY.md](SECURITY.md) for limitations.

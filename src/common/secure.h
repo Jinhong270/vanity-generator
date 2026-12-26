@@ -17,6 +17,10 @@ bool secure_memory_locked();
 bool append_private_file(const std::string& path_utf8, const char* content, size_t size, std::string& error);
 bool create_private_file(const std::string& path_utf8, const char* content, size_t size, std::string& error);
 bool create_private_directory(const std::string& path_utf8, bool must_be_new, std::string& error);
+#if defined(_WIN32)
+void* open_private_directory(const std::string& path_utf8, bool must_be_new, std::string& error);
+bool is_private_file_handle(void* file);
+#endif
 
 template <typename String>
 bool append_private_file(const std::string& path_utf8, const String& content, std::string& error)

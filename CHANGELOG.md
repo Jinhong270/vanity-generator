@@ -3,6 +3,13 @@
 All notable changes to this project are listed here. The project follows [Semantic Versioning](https://semver.org/).
 `vanity-generator --version` prints the version of the binary.
 
+## 1.7.2 - 2026-12-26
+
+### Added
+
+- OpenCL searches save compiled kernels in `./kernels/` under the current working directory and reuse them on later runs with the same source, build options, device and driver. The startup message reports when a cached kernel loads.
+- Each cache entry has a checksum protected by the current Windows account. Invalid or incompatible entries trigger a rebuild from the embedded source. Searches still run if caching is unavailable, and all startup self-tests remain enabled.
+
 ## 1.7.1 - 2026-12-24
 
 ### Security

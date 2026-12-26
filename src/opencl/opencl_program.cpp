@@ -1,8 +1,13 @@
 #include "opencl_program.h"
+#include "opencl_cache.h"
 
+#include <cstdio>
 #include <vector>
 
 namespace {
+
+constexpr const char* kBuildOptions = "-cl-std=CL1.2";
+constexpr const char* kPortableOptions = "-cl-std=CL1.2 -DVG_PORTABLE=1";
 
 bool append_source(std::string& source, const std::string& label, std::string& error)
 {
@@ -65,15 +70,46 @@ bool search_source(GpuTask task, std::string& source, std::string& error)
     return true;
 }
 
+cl_kernel create_kernels(cl_program program, GpuTask task, cl_kernel& advance, std::string& error)
+{
+    const auto& api = opencl_api();
+    cl_int status = CL_SUCCESS;
+    cl_kernel kernel = api.clCreateKernel(program, "search", &status);
+    if (!cl_check(status, "kernel creation", error)) {
+        return nullptr;
+    }
+    if (task == GpuTask::TonMnemonic) {
+        advance = api.clCreateKernel(program, "advance_seed", &status);
+        if (!cl_check(status, "TON seed kernel creation", error)) {
+            api.clReleaseKernel(kernel);
+            return nullptr;
+        }
+    }
+    return kernel;
 }
 
-cl_kernel build_search_kernel(cl_context context, cl_device_id device, GpuTask task, cl_kernel& advance, std::string& error)
+}
+
+cl_kernel build_search_kernel(cl_context context, const OpenClDevice& device, GpuTask task, cl_kernel& advance, std::string& error)
 {
     const auto& api = opencl_api();
     std::string source;
     if (!search_source(task, source, error)) {
         return nullptr;
     }
+    const OpenClCache cache(device, source);
+    for (const char* options : {kBuildOptions, kPortableOptions}) {
+        if (cl_program cached = cache.load(context, options)) {
+            std::string ignored;
+            cl_kernel kernel = create_kernels(cached, task, advance, ignored);
+            api.clReleaseProgram(cached);
+            if (kernel) {
+                std::fprintf(stderr, "OpenCL: loaded cached kernel for %s from ./kernels/\n", device.info.name.c_str());
+                return kernel;
+            }
+        }
+    }
+    std::fprintf(stderr, "OpenCL: building the search kernel for %s ...\n", device.info.name.c_str());
     const char* text = source.c_str();
     cl_int status = CL_SUCCESS;
     cl_program program = api.clCreateProgramWithSource(context, 1, &text, nullptr, &status);
@@ -81,27 +117,26 @@ cl_kernel build_search_kernel(cl_context context, cl_device_id device, GpuTask t
         return nullptr;
     }
     cl_kernel kernel = nullptr;
-    status = api.clBuildProgram(program, 1, &device, "-cl-std=CL1.2", nullptr, nullptr);
+    const char* options = kBuildOptions;
+    status = api.clBuildProgram(program, 1, &device.id, options, nullptr, nullptr);
     if (status == CL_BUILD_PROGRAM_FAILURE) {
-        status = api.clBuildProgram(program, 1, &device, "-cl-std=CL1.2 -DVG_PORTABLE=1", nullptr, nullptr);
+        options = kPortableOptions;
+        status = api.clBuildProgram(program, 1, &device.id, options, nullptr, nullptr);
     }
     if (!cl_check(status, "kernel build", error)) {
         size_t size = 0;
-        if (api.clGetProgramBuildInfo(program, device, CL_PROGRAM_BUILD_LOG, 0, nullptr, &size) == CL_SUCCESS && size > 1) {
+        if (api.clGetProgramBuildInfo(program, device.id, CL_PROGRAM_BUILD_LOG, 0, nullptr, &size) == CL_SUCCESS && size > 1) {
             std::vector<char> log(size + 1);
-            if (api.clGetProgramBuildInfo(program, device, CL_PROGRAM_BUILD_LOG, size, log.data(), nullptr) == CL_SUCCESS) {
+            if (api.clGetProgramBuildInfo(program, device.id, CL_PROGRAM_BUILD_LOG, size, log.data(), nullptr) == CL_SUCCESS) {
                 error += "\n";
                 error += log.data();
             }
         }
     } else {
-        kernel = api.clCreateKernel(program, "search", &status);
-        if (cl_check(status, "kernel creation", error) && task == GpuTask::TonMnemonic) {
-            advance = api.clCreateKernel(program, "advance_seed", &status);
-            if (!cl_check(status, "TON seed kernel creation", error)) {
-                api.clReleaseKernel(kernel);
-                kernel = nullptr;
-            }
+        kernel = create_kernels(program, task, advance, error);
+        if (kernel) {
+            std::fputs(cache.save(program, options) ? "OpenCL: saved compiled kernel to ./kernels/\n"
+                                                   : "OpenCL: kernel cache unavailable, continuing without saving.\n", stderr);
         }
     }
     api.clReleaseProgram(program);
