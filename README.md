@@ -2,7 +2,7 @@
 
 GPU-accelerated vanity generator for **OpenPGP (GnuPG) keys**, **Ethereum addresses**, **TRON addresses**, **Solana addresses**, **TON addresses** and **Tor onion addresses**, with a live dashboard that shows search speed, board power, GPU voltage and energy efficiency. Command line only. Supports CUDA on NVIDIA GPUs and OpenCL on GPUs from AMD, Intel, NVIDIA and other vendors.
 
-Current version **v1.7.1**. Run `vanity-generator --version` to check your build. See [CHANGELOG.md](CHANGELOG.md) for the version history.
+Current version **v1.7.2**. Run `vanity-generator --version` to check your build. See [CHANGELOG.md](CHANGELOG.md) for the version history.
 
 Each of the seven commands has its own help.
 
@@ -67,9 +67,17 @@ vanity-generator --opencl --force onion --prefix abc --output onion-keys
 
 - `--device <n>` starts at 0. Automatic mode keeps CUDA indices first and appends non-NVIDIA OpenCL GPUs. If CUDA reports no devices, indices follow OpenCL GPU enumeration. When this build lacks a compatible CUDA kernel, the program looks for the same GPU in OpenCL.
 - `--opencl` uses OpenCL GPU indices across platforms. On a mixed system with working CUDA, add `--force` even if the OpenCL index belongs to a different vendor. `--force` alone is an error.
-- OpenCL needs a GPU driver with an OpenCL C 1.2 compiler. The driver builds the selected kernel from source embedded in the executable. The first run may take longer. Only GPUs can run a search.
+- OpenCL needs a GPU driver with an OpenCL C 1.2 compiler. Only GPUs can run a search.
 - `--opencl --force` skips CUDA detection. An OpenCL GPU and all normal self-tests are still required. The program stops on a failed self-test.
 - `monitor` reads NVIDIA hardware sensors through NVML. OpenCL searches still show progress and speed without sensors. On NVIDIA, OpenCL telemetry is enabled only when the driver provides a matching PCI bus ID.
+
+### OpenCL kernel cache
+
+The first OpenCL search compiles the selected kernel from the embedded source and saves it in `./kernels/` under the **current working directory**. Launching the executable from a different directory gives that directory its own cache. This applies to `--opencl`, `--opencl --force` and automatic OpenCL fallback. CUDA runs leave the folder alone.
+
+On the next compatible run, `OpenCL: loaded cached kernel` confirms reuse. Changing the search pattern does not require a new build. A different kernel, build option, GPU or driver gets a separate cache entry. Startup self-tests still run every time.
+
+Each `opencl-*.bin` contains compiled code and a checksum protected by your Windows account. If a file is damaged or the driver rejects it, the program rebuilds from source. A search can still run when the cache cannot be written. To force a rebuild, close the program and delete its `opencl-*.bin` files from `./kernels/`.
 
 ## Measured performance
 
@@ -92,7 +100,7 @@ In an interactive terminal the generators draw a live panel under their output i
 Example of the overview (the numbers are made up, the layout is real):
 
 ```
- vanity-generator v1.7.1 · eth · private key                              00:04:12  ● RUNNING
+ vanity-generator v1.7.2 · eth · private key                              00:04:12  ● RUNNING
  NVIDIA GeForce RTX 5090 · CUDA sm_120 · 170 SM · 32 GB · PCIe Gen5 x16 · driver 581.42
  ───────────────────────────────────────────────────────────────────────────────────────────────
  SPEED       1.84 GH/s    ▅▆▇██▇▇██▇█▇▇▇█████▇██▇██▇██  avg 1.82 GH/s · peak 1.91 GH/s
@@ -241,6 +249,7 @@ python tests/ton.py --backend opencl
 python tests/ton.py --backend fallback
 python tests/security.py --backend cuda
 python tests/security.py --backend opencl
+python tests/opencl_cache.py
 ```
 
 Use `cuda` for the NVIDIA default, `opencl` for forced OpenCL and `fallback` on a GPU without CUDA support. Use `--device <n>` or `--executable <path>` to change the defaults.
@@ -264,7 +273,7 @@ python tests/benchmark.py .\baseline.exe .\x64\Release\vanity-generator.exe --ba
 python tests/benchmark.py .\baseline.exe .\x64\Release\vanity-generator.exe --latency --runs 5
 ```
 
-Throughput uses the application's average candidates per second, excluding initialization and startup tests. Native TON counts completed addresses, so use longer runs for that case. `--latency` measures elapsed milliseconds for a short search from process start through export and exit, after one warmup per build. The driver may spend extra time compiling OpenCL kernels on first use. A speedup above 1 means the candidate was faster. Keep the GPU idle between comparisons. Test keys go into temporary directories and are discarded.
+Throughput uses the application's average candidates per second, excluding initialization and startup tests. Native TON counts completed addresses, so use longer runs for that case. `--latency` measures elapsed milliseconds for a short search from process start through export and exit, after one warmup per build. Each build has its own temporary working directory so it can reuse compiled OpenCL kernels across runs of the same case. A speedup above 1 means the candidate was faster. Keep the GPU idle between comparisons. Test keys go into separate temporary directories and are discarded.
 
 ## Ethereum addresses: `vanity-generator eth`
 

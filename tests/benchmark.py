@@ -32,13 +32,14 @@ SHORT = {
 }
 
 
-def measure(executable, backend, command, args):
+def measure(executable, backend, command, args, cwd):
     cli = command.split()
     cli += ["--device", str(args.device), "--duration", f"{args.seconds}s", "--ui", "plain", "--voltage", "off"]
     if backend == "opencl":
         cli += ["--opencl", "--force"]
-    cli += ["--output", "keys"] if cli[0] == "onion" else ["--hide-secret", "--output", "result.secret"]
-    with tempfile.TemporaryDirectory() as cwd:
+    with tempfile.TemporaryDirectory(dir=cwd) as output:
+        target = Path(output).name
+        cli += ["--output", target + "/keys"] if cli[0] == "onion" else ["--hide-secret", "--output", target + "/result.secret"]
         start = time.perf_counter()
         result = subprocess.run([executable, *cli], cwd=cwd, capture_output=True, stdin=subprocess.DEVNULL,
                                 encoding="utf-8", errors="replace", timeout=args.seconds + 240)
@@ -61,14 +62,16 @@ def measure(executable, backend, command, args):
 def compare(backend, name, command, args, writer):
     data = [[], []]
     devices = set()
-    for i in range(-1 if args.latency else 0, args.runs):
-        for index in ((1, 0) if i % 2 else (0, 1)):
-            device, value = measure(args.builds[index], backend, command, args)
-            devices.add(device)
-            if len(devices) != 1:
-                raise RuntimeError("Baseline and candidate used different devices")
-            if i >= 0:
-                data[index].append(value)
+    with tempfile.TemporaryDirectory() as baseline, tempfile.TemporaryDirectory() as candidate:
+        folders = (baseline, candidate)
+        for i in range(-1 if args.latency else 0, args.runs):
+            for index in ((1, 0) if i % 2 else (0, 1)):
+                device, value = measure(args.builds[index], backend, command, args, folders[index])
+                devices.add(device)
+                if len(devices) != 1:
+                    raise RuntimeError("Baseline and candidate used different devices")
+                if i >= 0:
+                    data[index].append(value)
     before, after = map(statistics.median, data)
     speedup = before / after if args.latency else after / before
     samples = [" ".join(f"{s:.3f}" for s in series) for series in data]

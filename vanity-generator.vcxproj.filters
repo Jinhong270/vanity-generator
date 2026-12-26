@@ -111,6 +111,9 @@
     <ClCompile Include="src\opencl\opencl_backend.cpp">
       <Filter>Source Files\opencl</Filter>
     </ClCompile>
+    <ClCompile Include="src\opencl\opencl_cache.cpp">
+      <Filter>Source Files\opencl</Filter>
+    </ClCompile>
     <ClCompile Include="src\opencl\opencl_devices.cpp">
       <Filter>Source Files\opencl</Filter>
     </ClCompile>
@@ -258,6 +261,9 @@
       <Filter>Header Files\opencl</Filter>
     </ClInclude>
     <ClInclude Include="src\opencl\opencl_backend.h">
+      <Filter>Header Files\opencl</Filter>
+    </ClInclude>
+    <ClInclude Include="src\opencl\opencl_cache.h">
       <Filter>Header Files\opencl</Filter>
     </ClInclude>
     <ClInclude Include="src\opencl\opencl_program.h">

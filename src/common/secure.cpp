@@ -346,6 +346,17 @@ bool secure_random_self_check()
 
 #if defined(_WIN32)
 
+bool is_private_file_handle(void* file)
+{
+    PSECURITY_DESCRIPTOR descriptor = nullptr;
+    if (!make_user_only_descriptor(&descriptor)) {
+        return false;
+    }
+    const bool safe = check_output_handle(file, descriptor, false, true);
+    LocalFree(descriptor);
+    return safe;
+}
+
 static bool write_private_file(const std::string& path_utf8, const char* content, size_t size, bool exclusive, std::string& error)
 {
     std::wstring wide;
@@ -392,16 +403,16 @@ static bool write_private_file(const std::string& path_utf8, const char* content
     return true;
 }
 
-bool create_private_directory(const std::string& path_utf8, bool must_be_new, std::string& error)
+void* open_private_directory(const std::string& path_utf8, bool must_be_new, std::string& error)
 {
     std::wstring wide;
     if (!output_path(path_utf8, wide, error)) {
-        return false;
+        return nullptr;
     }
     PSECURITY_DESCRIPTOR descriptor = nullptr;
     if (!make_user_only_descriptor(&descriptor, true)) {
         error = "cannot set private directory permissions";
-        return false;
+        return nullptr;
     }
     SECURITY_ATTRIBUTES attributes{sizeof(attributes), descriptor, FALSE};
     const BOOL created = CreateDirectoryW(wide.c_str(), &attributes);
@@ -410,20 +421,31 @@ bool create_private_directory(const std::string& path_utf8, bool must_be_new, st
         if (must_be_new || code != ERROR_ALREADY_EXISTS) {
             LocalFree(descriptor);
             error = code == ERROR_ALREADY_EXISTS ? "the directory already exists" : "cannot create the directory (does its parent folder exist?)";
-            return false;
+            return nullptr;
         }
     }
     HANDLE directory = CreateFileW(wide.c_str(), FILE_READ_ATTRIBUTES | READ_CONTROL, FILE_SHARE_READ | FILE_SHARE_WRITE,
                                    nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
     const bool safe = directory != INVALID_HANDLE_VALUE && check_output_handle(directory, descriptor, true, created != FALSE);
     LocalFree(descriptor);
-    if (directory != INVALID_HANDLE_VALUE) {
-        CloseHandle(directory);
-    }
     if (!safe) {
+        if (directory != INVALID_HANDLE_VALUE) {
+            CloseHandle(directory);
+        }
         error = "choose a directory owned by your account without links or reparse points";
+        return nullptr;
     }
-    return safe;
+    return directory;
+}
+
+bool create_private_directory(const std::string& path_utf8, bool must_be_new, std::string& error)
+{
+    HANDLE directory = open_private_directory(path_utf8, must_be_new, error);
+    if (!directory) {
+        return false;
+    }
+    CloseHandle(directory);
+    return true;
 }
 
 #else
