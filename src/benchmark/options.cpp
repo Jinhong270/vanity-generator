@@ -222,10 +222,12 @@ benchmark::Options benchmark::parse(const std::vector<std::string>& args, const 
         set_mode(result.cases.front(), mode, words, scheme);
     }
     if (result.cases.empty()) {
-        for (const auto& item : cases) {
-            if (!result.latency || !item.short_pattern.empty()) {
-                result.cases.push_back(item);
+        if (result.latency) {
+            for (const char* name : {"eth", "tron", "onion", "gpg", "sol", "ton"}) {
+                result.cases.push_back(select_case(name));
             }
+        } else {
+            result.cases = cases;
         }
     }
     for (const auto& item : result.cases) {
