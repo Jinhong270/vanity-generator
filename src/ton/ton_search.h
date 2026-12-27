@@ -12,7 +12,7 @@ enum {
     kTonNativeBytes = 33,
     kTonSeedRounds = 100000,
     kTonRoundsPerLaunch = 5000,
-    kTonMaxSeeds = 4096,
+    kTonMaxSeeds = 16384,
     kTonMatch = 0,
     kTonCheckPassword = 1,
     kTonCheckPhrase = 2,
@@ -92,9 +92,8 @@ VG_HOST_DEVICE void ton_finish_address(uint8_t address[36], uint8_t flags)
     address[35] = (uint8_t)crc;
 }
 
-VG_HOST_DEVICE bool ton_match_key(const uint8_t* seed, VG_ED_TABLE const uint32_t* table, TON_CONSTANT const TonTarget* target)
+VG_HOST_DEVICE bool ton_match_public(VG_IN(F25519) point, TON_CONSTANT const TonTarget* target)
 {
-    const F25519 point = ed25519_public_key(seed, table);
     uint8_t pub[32], data[43], data_hash[32], state[71], address[36];
     VG_UNROLL
     for (int i = 0; i < 32; ++i) {
@@ -118,15 +117,19 @@ VG_HOST_DEVICE bool ton_match_key(const uint8_t* seed, VG_ED_TABLE const uint32_
     return true;
 }
 
-VG_HOST_DEVICE bool ton_match_seed(VG_GLOBAL const uint8_t* input, VG_ED_TABLE const uint32_t* table,
-                                   TON_CONSTANT const TonTarget* target)
+VG_HOST_DEVICE bool ton_match_key(const uint8_t* seed, VG_ED_TABLE const uint32_t* table, TON_CONSTANT const TonTarget* target)
 {
-    uint8_t seed[32];
-    VG_UNROLL
-    for (int i = 0; i < 32; ++i) {
-        seed[i] = input[i];
+    return ton_match_public(ed25519_public_key(seed, table), target);
+}
+
+VG_HOST_DEVICE void ton_match_seeds(VG_GLOBAL const uint8_t* seeds, VG_ED_TABLE const uint32_t* table,
+                                    TON_CONSTANT const TonTarget* target, VG_GLOBAL uint8_t* matches, uint32_t count, uint32_t lane)
+{
+    F25519 pub[kEd25519Batch];
+    const uint32_t size = ed25519_public_batch(seeds, table, count, lane, pub);
+    for (uint32_t i = 0; i < size; ++i) {
+        matches[lane + i * ed25519_key_lanes(count)] = ton_match_public(pub[i], target);
     }
-    return ton_match_key(seed, table, target);
 }
 
 #if !defined(__OPENCL_C_VERSION__) || defined(VG_TON_MNEMONIC)

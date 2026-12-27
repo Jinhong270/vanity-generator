@@ -7,7 +7,7 @@
 
 enum {
     kOnionLength = 56,
-    kOnionHalf = 128,
+    kOnionHalf = 256,
     kOnionBatch = 2 * kOnionHalf + 1,
     kOnionStepWords = 24,
     kOnionTableWords = (kOnionHalf + 1) * kOnionStepWords,

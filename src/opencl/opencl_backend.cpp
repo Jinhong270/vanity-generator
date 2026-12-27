@@ -306,7 +306,7 @@ private:
             return false;
         }
         matches.resize(count);
-        const size_t grid[] = {padded_size(count)};
+        const size_t grid[] = {padded_size(params ? count : ed25519_key_lanes(count))};
         const bool ready = write(target_, target, target_size, error) && write(input_, seeds, bytes, error) &&
                            (!params || write(params_, params, sizeof(*params), error));
         bool ran = false;

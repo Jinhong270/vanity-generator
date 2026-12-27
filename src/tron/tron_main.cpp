@@ -16,7 +16,6 @@
 #include "../common/secure.h"
 #include "../common/session.h"
 #include "../common/ui_options.h"
-#include "../eth/eth_selftest.h"
 #include "tron_cli.h"
 #include "tron_host.h"
 #include "tron_selftest.h"
@@ -336,8 +335,16 @@ int tron_main(std::vector<std::string>& args)
         return 2;
     }
 
+    if (!secure_random_self_check()) {
+        std::cerr << "error: the operating system random number generator failed its sanity check\n";
+        return 1;
+    }
+    if (!bip39_words_ok(error)) {
+        std::cerr << "error: " << error << "\n";
+        return 1;
+    }
     const GpuTask task = options.mode == TronMode::Key ? GpuTask::TronKey : GpuTask::TronMnemonic;
-    auto backend = open_gpu(options.gpu, task, error);
+    auto backend = open_checked_gpu(options.gpu, task, tron_cpu_self_test, error);
     if (!backend) {
         std::cerr << "error: " << error << "\n";
         return 1;
@@ -362,19 +369,6 @@ int tron_main(std::vector<std::string>& args)
             return 2;
         }
         secure_clear(passphrase);
-    }
-
-    if (!secure_random_self_check()) {
-        std::cerr << "error: the operating system random number generator failed its sanity check\n";
-        return 1;
-    }
-    if (!bip39_words_ok(error)) {
-        std::cerr << "error: " << error << "\n";
-        return 1;
-    }
-    if (!eth_cpu_self_test(error) || !tron_cpu_self_test(error)) {
-        std::cerr << "error: CPU self-test failed: " << error << "\n";
-        return 1;
     }
 
     if (classic_output()) {

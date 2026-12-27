@@ -50,10 +50,7 @@ __kernel void advance_seed(__global TonSeedState* states, uint rounds, uint coun
 __kernel void search(__global const uchar* seeds, __constant const uint* table, __constant const TonTarget* target,
                      __global uchar* matches, uint count)
 {
-    const size_t i = get_global_id(0);
-    if (i < count) {
-        matches[i] = ton_match_seed(seeds + 32 * i, table, target);
-    }
+    ton_match_seeds(seeds, table, target, matches, count, (uint)get_global_id(0));
 }
 
 #elif defined(VG_SOL_MNEMONIC)
@@ -72,10 +69,7 @@ __kernel void search(__global const uchar* entropy, __constant const uint* table
 __kernel void search(__global const uchar* seeds, __constant const uint* table, __constant const SolTarget* target,
                      __global uchar* matches, uint count)
 {
-    const size_t i = get_global_id(0);
-    if (i < count) {
-        matches[i] = sol_match_seed(seeds + 32 * i, table, target);
-    }
+    sol_match_seeds(seeds, table, target, matches, count, (uint)get_global_id(0));
 }
 
 #elif defined(VG_MNEMONIC)

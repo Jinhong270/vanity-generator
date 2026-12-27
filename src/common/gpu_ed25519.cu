@@ -9,8 +9,7 @@
 
 namespace {
 
-constexpr uint32_t kBlock = 128;
-constexpr uint32_t kSeedBlock = 64;
+constexpr uint32_t kBlock = 64;
 __constant__ SolTarget c_sol_target;
 __constant__ TonTarget c_ton_target;
 __constant__ uint32_t c_table[kEd25519TableWords];
@@ -28,13 +27,10 @@ size_t g_seed_bytes = 0;
 __global__ void __launch_bounds__(kBlock)
 sol_kernel(const uint8_t* __restrict__ seeds, uint8_t* __restrict__ matches, uint32_t count)
 {
-    const size_t i = blockIdx.x * blockDim.x + threadIdx.x;
-    if (i < count) {
-        matches[i] = sol_match_seed(seeds + 32 * i, c_table, &c_sol_target);
-    }
+    sol_match_seeds(seeds, c_table, &c_sol_target, matches, count, blockIdx.x * blockDim.x + threadIdx.x);
 }
 
-__global__ void __launch_bounds__(kBlock, 4)
+__global__ void __launch_bounds__(kBlock, 6)
 sol_mnemonic_kernel(const uint8_t* __restrict__ entropy, uint8_t* __restrict__ matches,
                     uint32_t count, const MnemonicParams* __restrict__ params, const char* __restrict__ words)
 {
@@ -47,13 +43,10 @@ sol_mnemonic_kernel(const uint8_t* __restrict__ entropy, uint8_t* __restrict__ m
 __global__ void __launch_bounds__(kBlock)
 ton_kernel(const uint8_t* __restrict__ seeds, uint8_t* __restrict__ matches, uint32_t count)
 {
-    const size_t i = blockIdx.x * blockDim.x + threadIdx.x;
-    if (i < count) {
-        matches[i] = ton_match_seed(seeds + 32 * i, c_table, &c_ton_target);
-    }
+    ton_match_seeds(seeds, c_table, &c_ton_target, matches, count, blockIdx.x * blockDim.x + threadIdx.x);
 }
 
-__global__ void __launch_bounds__(kBlock, 4)
+__global__ void __launch_bounds__(kBlock, 6)
 ton_mnemonic_kernel(const uint8_t* __restrict__ entropy, uint8_t* __restrict__ matches,
                     uint32_t count, const MnemonicParams* __restrict__ params, const char* __restrict__ words, uint32_t stage,
                     TonSeedState* __restrict__ states)
@@ -64,7 +57,7 @@ ton_mnemonic_kernel(const uint8_t* __restrict__ entropy, uint8_t* __restrict__ m
     }
 }
 
-__global__ void __launch_bounds__(kSeedBlock)
+__global__ void __launch_bounds__(kBlock)
 ton_seed_kernel(TonSeedState* states, uint32_t count, uint32_t rounds)
 {
     const size_t i = blockIdx.x * blockDim.x + threadIdx.x;
@@ -133,7 +126,8 @@ bool gpu_ed25519_run(const uint8_t* seeds, uint32_t count, const SolTarget* sol,
     if (status == cudaSuccess && params) {
         status = cudaMemcpy(g_params, params, sizeof(*params), cudaMemcpyHostToDevice);
     }
-    const uint32_t grid = 1 + (count - 1) / kBlock;
+    const uint32_t lanes = params ? count : ed25519_key_lanes(count);
+    const uint32_t grid = 1 + (lanes - 1) / kBlock;
     if (status == cudaSuccess) {
         if (ton && params) {
             ton_mnemonic_kernel<<<grid, kBlock>>>(g_seeds, g_matches, count, g_params, g_words, stage, g_states);
@@ -149,7 +143,7 @@ bool gpu_ed25519_run(const uint8_t* seeds, uint32_t count, const SolTarget* sol,
     if (status == cudaSuccess && derive) {
         bool cancelled = false;
         const auto advance = [&](uint32_t rounds) {
-            ton_seed_kernel<<<1 + (count - 1) / kSeedBlock, kSeedBlock>>>(g_states, count, rounds);
+            ton_seed_kernel<<<1 + (count - 1) / kBlock, kBlock>>>(g_states, count, rounds);
             status = cudaGetLastError();
             if (status == cudaSuccess && stop) {
                 status = cudaDeviceSynchronize();

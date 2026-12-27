@@ -40,10 +40,10 @@ struct StartVector {
 
 const StartVector kStartVectors[] = {
     {"90ddefe56f7b834de2da68e6c2e8b6511b18d79d2faa2af6c3e810b18c0ad36f", 5, 1, "6qidakakpe3mubcevg3qvmottefp2n5s4caxycgyyasnqkqawiooniid"},
-    {"b85ed13148943c1269fcf7f022e4c3c71ab164ed109f77dbe78808f46eafce44", 9, 258, "3gvypsktmbi2wy3fj2p2bhzxbcbnwyepo57aaxfok2jgl7clej5tb7ad"},
-    {"78f0f647b521a234ead9d73abc230d2cfc7a42e7ee0dbc999164ad19b1668d60", 31, 386, "jbqufmey53lkpcvsmorjmzkmhwxt72lmmekjh5kbmfbynpt6nldah7ad"},
-    {"b0e95471582cec7fcd2a02c98bb49e49841bffd901f417f7adc10b930b1ead7e", 17, 514, "jsmfd6rmijh3xj22bifpfpyoayzagdpsihn4j7furg3rhx2aezoadjid"},
-    {"3834d7a31cfc5fabe28f070dc2ab037fa2d7d3cfb58a8d09e4642de1f620346f", 40, 129, "ebbmrqq46kcoqiyz3ylbxf6nqdi4rjtdnuimangvnmb7d6ttdax5woid"},
+    {"b856d13148943c1269fcf7f022e4c3c71ab164ed109f77dbe78808f46eafce44", 9, 514, "3gvypsktmbi2wy3fj2p2bhzxbcbnwyepo57aaxfok2jgl7clej5tb7ad"},
+    {"78e4f647b521a234ead9d73abc230d2cfc7a42e7ee0dbc999164ad19b1668d60", 31, 770, "jbqufmey53lkpcvsmorjmzkmhwxt72lmmekjh5kbmfbynpt6nldah7ad"},
+    {"b0d95471582cec7fcd2a02c98bb49e49841bffd901f417f7adc10b930b1ead7e", 17, 1026, "jsmfd6rmijh3xj22bifpfpyoayzagdpsihn4j7furg3rhx2aezoadjid"},
+    {"3830d7a31cfc5fabe28f070dc2ab037fa2d7d3cfb58a8d09e4642de1f620346f", 40, 257, "ebbmrqq46kcoqiyz3ylbxf6nqdi4rjtdnuimangvnmb7d6ttdax5woid"},
 };
 
 constexpr const char* kRfcScalar = "307c83864f2833cb427a2ef1c00a013cfdff2768d980c0a3a520f006904de94f";
@@ -208,12 +208,17 @@ bool check_key_search(std::string& error)
         if (!onion_public_from_scalar(moved, pub) || onion_address_text(pub) != vector.address) {
             return fail(error, std::string("onion address derivation mismatch for ") + vector.address);
         }
+        uint32_t start[16];
+        if (!onion_start_point(scalar, start)) {
+            return fail(error, "invalid onion self-test start key");
+        }
         for (const Case& test : make_cases(vector.address)) {
             OnionPattern pattern;
-            uint32_t point[16];
-            if (!parse_onion_pattern(test.pattern, pattern, error) || !onion_start_point(scalar, point)) {
-                return fail(error, "invalid onion self-test setup");
+            if (!parse_onion_pattern(test.pattern, pattern, error)) {
+                return false;
             }
+            uint32_t point[16];
+            std::memcpy(point, start, sizeof(point));
             const uint32_t expected = test.expected ? vector.offset : 0u;
             if (onion_key_thread(point, 2, table, pattern.target) != expected) {
                 return fail(error, "incremental onion key search mismatch");

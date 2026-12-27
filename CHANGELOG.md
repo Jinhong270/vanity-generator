@@ -3,6 +3,16 @@
 All notable changes to this project are listed here. The project follows [Semantic Versioning](https://semver.org/).
 `vanity-generator --version` prints the version of the binary.
 
+## 1.7.4 - 2026-12-27
+
+### Performance
+
+- Solana and TON keypair searches process up to eight independent seeds per GPU thread and share the conversion of the resulting points to public keys.
+- Ethereum and TRON process 256 candidates per batch. Tor onion searches process 513. CPU startup checks can run while the GPU initializes.
+- Longer native TON searches without a password can process more valid phrases per batch on NVIDIA GPUs. The program still checks every exported result on the CPU.
+
+Solana keypair throughput rose by 16.3% on CUDA and 27.2% on OpenCL. TON keypair throughput rose by 18.5% on CUDA and 22.8% on OpenCL. See the [measurements and test conditions](https://github.com/Jinhong270/vanity-generator/releases/tag/v1.7.4).
+
 ## 1.7.3 - 2026-12-26
 
 ### Added
@@ -35,14 +45,14 @@ All notable changes to this project are listed here. The project follows [Semant
 
 - [TON wallet generation](TON.md) on CUDA and OpenCL with V5R1 and V4R2, mainnet and testnet, bounceable and non-bounceable addresses, raw addresses and Base64url pattern matching.
 - Random Ed25519 keys, 24-word native TON recovery phrases and 12- or 24-word BIP39 phrases at `m/44'/607'/0'`. Both mnemonic schemes support an optional password.
-- Text and JSON exports, startup vectors, CPU verification of every exported wallet, an [offline verifier](tools/verify_ton.py) and [end-to-end tests](tests/ton.py).
+- Text and JSON exports, startup vectors, CPU verification of every exported wallet, an [offline verifier](tools/verify_ton.py) and end-to-end tests.
 - `--threads` controls CPU verification of batch matches for TON and Solana. Output stays in match order.
 
 ### Performance
 
 - CUDA and OpenCL process more addresses per second in key and BIP39 searches. Short Ethereum, TRON and onion searches also finish sooner.
 - OpenCL improves sustained OpenPGP and native TON throughput. Short OpenPGP searches finish sooner on CUDA.
-- Added a [comparison tool](tests/benchmark.py) for throughput and end-to-end timing. See the [measured results](README.md#measured-performance) for the differences between modes.
+- Added a comparison tool for throughput and end-to-end timing. See the [measured results](https://github.com/Jinhong270/vanity-generator/blob/v1.7.0/README.md#measured-performance) for the differences between modes.
 
 ## 1.6.0 - 2026-12-22
 
@@ -51,7 +61,7 @@ All notable changes to this project are listed here. The project follows [Semant
 - [Solana](SOLANA.md) address generation with `sol` and `solana` on CUDA and OpenCL. Generate a random keypair or match a prefix, middle, suffix or wildcard pattern against the full Base58 address.
 - [Mnemonic mode](SOLANA.md#recovery-phrases) supports 12 or 24 English BIP39 words, an optional passphrase and SLIP-0010 derivation at `m/44'/501'/0'/0'`. Key mode remains the default.
 - `--keypair` creates a Solana CLI JSON file. `--output` appends Base58 keypairs and any recovery phrases. Mnemonic mode can export both formats for the same match. Use `--hide-secret` to keep secrets out of the console.
-- CPU and GPU startup checks, per-result CPU verification, an offline [Solana verifier](tools/verify_solana.py) for recovery phrases, keypairs and addresses, and [end-to-end tests](tests/solana.py).
+- CPU and GPU startup checks, per-result CPU verification, an offline [Solana verifier](tools/verify_solana.py) for recovery phrases, keypairs and addresses, and end-to-end tests.
 
 ### Changed
 

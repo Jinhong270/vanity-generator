@@ -7,6 +7,7 @@
 #include <wrl/client.h>
 
 #include <algorithm>
+#include <future>
 #include <iostream>
 #include <utility>
 
@@ -183,4 +184,16 @@ std::unique_ptr<GpuBackend> open_gpu(const GpuOptions& options, GpuTask task, st
         return nullptr;
     }
     return open_opencl(device, task, error);
+}
+
+std::unique_ptr<GpuBackend> open_checked_gpu(const GpuOptions& options, GpuTask task, bool (*check)(std::string&), std::string& error)
+{
+    std::string cpu_error;
+    auto checked = std::async(check, std::ref(cpu_error));
+    auto gpu = open_gpu(options, task, error);
+    if (!checked.get() && gpu) {
+        error = "CPU self-test failed: " + cpu_error;
+        return nullptr;
+    }
+    return gpu;
 }

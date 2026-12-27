@@ -12,7 +12,7 @@
 
 namespace {
 
-constexpr int kKeyBlock = 128;
+constexpr int kKeyBlock = 64;
 
 __constant__ uint32_t c_onion_steps[kOnionTableWords];
 __constant__ OnionTarget c_onion_target;

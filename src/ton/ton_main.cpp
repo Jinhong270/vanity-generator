@@ -53,13 +53,21 @@ private:
     bool collect_phrases(GpuBackend& gpu, Session& session, uint8_t* entropy, uint32_t& count, const MnemonicParams* params,
                          std::vector<uint8_t>& matches, std::string& error) const
     {
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(350);
+        constexpr uint32_t kDefaultSeeds = 4096;
+        const double wanted = 2.0 * pattern_.expected_work * options_.count;
+        const bool long_search = config.ui.duration_seconds == 0 || config.ui.duration_seconds >= 3;
+        uint32_t limit = kDefaultSeeds;
+        if (gpu.info.nvidia && !params->block_count && long_search && wanted > limit) {
+            limit = std::clamp<uint32_t>(gpu.info.key_lanes(256), kDefaultSeeds, kTonMaxSeeds);
+        }
+        const bool expanded = limit > kDefaultSeeds;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(expanded ? 950 : 350);
         const uint32_t capacity = count;
-        const double goal = std::min<double>(kTonMaxSeeds, 2.0 * pattern_.expected_work * options_.count);
+        const double goal = std::min<double>(expanded ? limit - limit / 32 : limit, wanted);
         uint32_t kept = 0;
+        uint32_t batch = capacity;
         do {
             uint8_t* input = entropy + kept * kTonNativeBytes;
-            uint32_t batch = capacity - kept;
             const auto filter = [&](uint32_t stage) {
                 if (!gpu.run_ton(input, batch, pattern_.target, matches, error, params, stage)) {
                     return false;
@@ -88,9 +96,13 @@ private:
                 stop_requested() || std::chrono::steady_clock::now() >= deadline) {
                 break;
             }
-            secure_random(entropy + kept * kTonNativeBytes, (capacity - kept) * kTonNativeBytes);
+            batch = capacity - kept;
+            if (expanded) {
+                batch = std::min(batch, (limit - kept) * inputs_per_address);
+            }
+            secure_random(entropy + kept * kTonNativeBytes, batch * kTonNativeBytes);
         } while (true);
-        count = std::min<uint32_t>(kept, kTonMaxSeeds);
+        count = std::min(kept, limit);
         return true;
     }
 

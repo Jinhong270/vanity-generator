@@ -57,3 +57,4 @@ public:
 
 void print_gpu_devices(std::ostream& out);
 std::unique_ptr<GpuBackend> open_gpu(const GpuOptions& options, GpuTask task, std::string& error);
+std::unique_ptr<GpuBackend> open_checked_gpu(const GpuOptions& options, GpuTask task, bool (*check)(std::string&), std::string& error);

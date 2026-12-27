@@ -140,7 +140,7 @@ A prefix and a suffix multiply, and characters in the middle cost 32 each. The p
 An Ed25519 public key is the point `A = a * B` for a secret scalar `a`. Because the address is just a function of `A`, the search can walk along the curve instead of starting from scratch for every candidate:
 
 1. The CPU draws a random clamped scalar `a0` for every GPU lane from the operating system CSPRNG and computes the point of its start with an independent Ed25519 implementation.
-2. The GPU adds multiples of `8 * B` to that point, which corresponds to the scalars `a0 + 8`, `a0 + 16`, and so on (they stay valid clamped scalars). A batch of 257 neighbouring candidates shares one field inversion, and by adding and subtracting each multiple the two results share most of their work.
+2. The GPU adds multiples of `8 * B` to that point, which corresponds to the scalars `a0 + 8`, `a0 + 16`, and so on (they stay valid clamped scalars). A batch of 513 neighbouring candidates shares one field inversion, and by adding and subtracting each multiple the two results share most of their work.
 3. For a prefix the GPU only needs the `y` coordinate of a point, which holds the first characters of the address. The sign of `x` is computed only for the rare candidates that pass the other bits, and the checksum characters only cost a SHA3-256 for candidates that already match everything before them.
 4. A hit is turned into a private scalar on the CPU (`a0` plus the offset), the public key and the address are recomputed with the independent implementation and the address text is compared with your pattern before anything is saved.
 

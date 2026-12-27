@@ -6,6 +6,7 @@
 #include "../common/secure.h"
 #include "../common/gpu_backend.h"
 #include "../common/key_lanes.h"
+#include "../eth/eth_selftest.h"
 #include "tron_host.h"
 
 namespace {
@@ -45,7 +46,7 @@ struct KeyVector {
 
 const KeyVector kKeyVectors[] = {
     {"ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff33", "TYBNgWfhGuNzdLtjKtxXTfskAhTbMcqbaG", 5, 77},
-    {"59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78688b", "TLEaY8XoqpBmndLsjcfThgdKLN1ssNuUcF", 9, 130},
+    {"59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78680b", "TLEaY8XoqpBmndLsjcfThgdKLN1ssNuUcF", 9, 258},
 };
 
 struct Case {
@@ -191,7 +192,7 @@ bool check_key_search(std::string& error)
 
 bool tron_cpu_self_test(std::string& error)
 {
-    return check_addresses(error) && check_mnemonics(error) && check_key_search(error);
+    return eth_cpu_self_test(error) && check_addresses(error) && check_mnemonics(error) && check_key_search(error);
 }
 
 bool tron_gpu_key_self_test(GpuBackend& gpu, unsigned threads, std::string& error)

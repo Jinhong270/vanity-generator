@@ -228,11 +228,7 @@ int onion_main(std::vector<std::string>& args)
         std::cerr << "error: the operating system random number generator failed its sanity check\n";
         return 1;
     }
-    if (!onion_cpu_self_test(error)) {
-        std::cerr << "error: CPU self-test failed: " << error << "\n";
-        return 1;
-    }
-    auto backend = open_gpu(options.gpu, GpuTask::Onion, error);
+    auto backend = open_checked_gpu(options.gpu, GpuTask::Onion, onion_cpu_self_test, error);
     if (!backend) {
         std::cerr << "error: " << error << "\n";
         return 1;

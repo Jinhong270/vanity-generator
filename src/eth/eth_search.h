@@ -6,7 +6,7 @@
 #endif
 
 enum {
-    kEthBatch = 128,
+    kEthBatch = 256,
     kEthMaxSaltBlocks = kBip39MaxSaltBlocks
 };
 

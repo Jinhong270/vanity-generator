@@ -331,8 +331,16 @@ int eth_main(std::vector<std::string>& args)
         return 2;
     }
 
+    if (!secure_random_self_check()) {
+        std::cerr << "error: the operating system random number generator failed its sanity check\n";
+        return 1;
+    }
+    if (!bip39_words_ok(error)) {
+        std::cerr << "error: " << error << "\n";
+        return 1;
+    }
     const GpuTask task = options.mode == EthMode::Key ? GpuTask::EthKey : GpuTask::EthMnemonic;
-    auto backend = open_gpu(options.gpu, task, error);
+    auto backend = open_checked_gpu(options.gpu, task, eth_cpu_self_test, error);
     if (!backend) {
         std::cerr << "error: " << error << "\n";
         return 1;
@@ -358,19 +366,6 @@ int eth_main(std::vector<std::string>& args)
             return 2;
         }
         secure_clear(passphrase);
-    }
-
-    if (!secure_random_self_check()) {
-        std::cerr << "error: the operating system random number generator failed its sanity check\n";
-        return 1;
-    }
-    if (!bip39_words_ok(error)) {
-        std::cerr << "error: " << error << "\n";
-        return 1;
-    }
-    if (!eth_cpu_self_test(error)) {
-        std::cerr << "error: CPU self-test failed: " << error << "\n";
-        return 1;
     }
 
     const uint32_t case_letters = eth_case_letters(target);

@@ -58,14 +58,14 @@ VG_HOST_DEVICE bool sol_match_key(const uint8_t* seed, VG_ED_TABLE const uint32_
     return sol_match_public(ed25519_public_key(seed, table), target);
 }
 
-VG_HOST_DEVICE bool sol_match_seed(VG_GLOBAL const uint8_t* seed, VG_ED_TABLE const uint32_t* table, SOL_CONSTANT const SolTarget* target)
+VG_HOST_DEVICE void sol_match_seeds(VG_GLOBAL const uint8_t* seeds, VG_ED_TABLE const uint32_t* table,
+                                    SOL_CONSTANT const SolTarget* target, VG_GLOBAL uint8_t* matches, uint32_t count, uint32_t lane)
 {
-    uint8_t bytes[32];
-    VG_UNROLL
-    for (int i = 0; i < 32; ++i) {
-        bytes[i] = seed[i];
+    F25519 pub[kEd25519Batch];
+    const uint32_t size = ed25519_public_batch(seeds, table, count, lane, pub);
+    for (uint32_t i = 0; i < size; ++i) {
+        matches[lane + i * ed25519_key_lanes(count)] = sol_match_public(pub[i], target);
     }
-    return sol_match_key(bytes, table, target);
 }
 
 #if !defined(__OPENCL_C_VERSION__) || defined(VG_SOL_MNEMONIC)

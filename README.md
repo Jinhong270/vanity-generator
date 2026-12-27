@@ -2,7 +2,7 @@
 
 GPU-accelerated vanity generator for **OpenPGP (GnuPG) keys**, **Ethereum addresses**, **TRON addresses**, **Solana addresses**, **TON addresses** and **Tor onion addresses**, with a live dashboard that shows search speed, board power, GPU voltage and energy efficiency. Command line only. Supports CUDA on NVIDIA GPUs and OpenCL on GPUs from AMD, Intel, NVIDIA and other vendors.
 
-Current version **v1.7.3**. Run `vanity-generator --version` to check your build. See [CHANGELOG.md](CHANGELOG.md) for the version history.
+Current version **v1.7.4**. Run `vanity-generator --version` to check your build. See [CHANGELOG.md](CHANGELOG.md) for the version history.
 
 The same executable can [verify results offline](#offline-verification) and [benchmark your GPU](#gpu-benchmarks). Both features work without Python.
 
@@ -131,17 +131,18 @@ Each `opencl-*.bin` contains compiled code and a checksum protected by your Wind
 
 ## Measured performance
 
-We compared the optimized Windows Release build with [the build before these optimizations](https://github.com/Jinhong270/vanity-generator/commit/a8ed5839d3f97433f7f39e66f3b1177369a3b5f5) on the same NVIDIA GeForce RTX 5060 Ti. Each backend ran the same patterns with the old and new builds in alternating order.
+We compared the Windows x64 release executables for v1.7.3 and v1.7.4 on one NVIDIA GeForce RTX 5060 Ti (8 GB, driver 621.47) with an Intel Core Ultra 5 225F running Windows 11. Both backends used the same GPU and built-in patterns.
 
-| Workload | CUDA | OpenCL |
-| --- | --- | --- |
-| Ethereum, TRON and onion key searches | Higher throughput and faster short searches | Higher throughput and faster short searches |
-| Solana and TON key searches | Higher throughput | Higher throughput |
-| BIP39 phrases for Ethereum, TRON, Solana and TON | Higher throughput | Higher throughput, especially for Ethereum and TRON |
-| Native TON phrases | Similar throughput | Higher throughput |
-| OpenPGP fingerprints | Faster short searches with similar sustained throughput | Higher throughput |
+| Key search | CUDA throughput change | OpenCL throughput change |
+| --- | ---: | ---: |
+| Solana | +16.3% | +27.2% |
+| TON | +18.5% | +22.8% |
+| Ethereum | +7.4% | +3.4% |
+| TRON suffix | +3.7% | +2.3% |
+| TRON prefix | +2.9% | +6.3% |
+| Tor onion | +7.9% | +7.7% |
 
-Throughput measures completed work during a search. Short searches include startup, self-tests, export and shutdown after a warmup. Short Solana and TON searches on both backends and short OpenPGP searches on OpenCL showed no consistent timing improvement. First-use OpenCL compilation and results on other GPUs can vary. See [Comparing two builds](#comparing-two-builds) to reproduce the tests.
+Solana keypairs use the median of five 10-second searches per build and backend, alternating the order. The other rows are single runs per build and backend, with 15 seconds for native TON and 3 seconds for each remaining workload. Single runs are indicative. In particular, a native TON batch still in progress at the time limit does not count toward the rate. See the [v1.7.4 release notes](https://github.com/Jinhong270/vanity-generator/releases/tag/v1.7.4) for rates, mnemonic workloads and end-to-end timings. [Compare two builds](#comparing-two-builds) to measure your GPU.
 
 ## Dashboard
 
@@ -150,7 +151,7 @@ In an interactive terminal the generators draw a live panel under their output i
 Example of the overview (the numbers are made up, the layout is real):
 
 ```
- vanity-generator v1.7.3 · eth · private key                              00:04:12  ● RUNNING
+ vanity-generator v1.7.4 · eth · private key                              00:04:12  ● RUNNING
  NVIDIA GeForce RTX 5090 · CUDA sm_120 · 170 SM · 32 GB · PCIe Gen5 x16 · driver 581.42
  ───────────────────────────────────────────────────────────────────────────────────────────────
  SPEED       1.84 GH/s    ▅▆▇██▇▇██▇█▇▇▇█████▇██▇██▇██  avg 1.82 GH/s · peak 1.91 GH/s
@@ -276,51 +277,13 @@ msbuild vanity-generator.vcxproj /p:Configuration=Release /p:Platform=x64 /p:Ena
 
 This build loads the system OpenCL runtime dynamically. On NVIDIA it asks for a CUDA-enabled build unless you specify `--opencl --force`.
 
-### Tests
+### Checking a build
 
-The generators run known-answer tests on the selected GPU before each search. Each hit is checked again on the CPU. See [SECURITY.md](SECURITY.md).
-
-Run `.\tests\cli.ps1` for command aliases and invalid inputs. In a Developer PowerShell session, run the backend selection tests without a GPU.
-
-```powershell
-cl /std:c++20 /EHsc /DVG_WITH_CUDA tests\backend.cpp src\common\gpu_backend.cpp src\common\gpu_options.cpp dxgi.lib /Fe:x64\backend-tests.exe /Fo:x64\
-.\x64\backend-tests.exe
-```
-
-Use Python 3 to test the Release executable. Run each script with the backend for your setup. The TON verifier vectors also run without a GPU using `python tests/ton.py --backend offline`. Tests use temporary output directories and check generated addresses with the Python verifiers. GnuPG checks OpenPGP fingerprints when installed.
-
-```powershell
-python tests/commands.py
-python tests/commands.py --backend cuda
-python tests/commands.py --backend opencl
-python tests/gpu.py --backend cuda
-python tests/gpu.py --backend opencl
-python tests/gpu.py --backend fallback
-python tests/solana.py --backend cuda
-python tests/solana.py --backend opencl
-python tests/solana.py --backend fallback
-python tests/ton.py --backend cuda
-python tests/ton.py --backend opencl
-python tests/ton.py --backend fallback
-python tests/security.py --backend cuda
-python tests/security.py --backend opencl
-python tests/opencl_cache.py
-```
-
-Use `cuda` for the NVIDIA default, `opencl` for forced OpenCL and `fallback` on a GPU without CUDA support. Use `--device <n>` or `--executable <path>` to change the defaults.
-
-Run the lane scheduling, CPU arithmetic, Ed25519, Base58 and private file regression tests from a Developer PowerShell session. Leave assertions enabled.
-
-```powershell
-cl /std:c++20 /EHsc /utf-8 /O2 tests\compute.cpp src\gpg\ed25519.cpp src\common\hash.cpp src\common\secure.cpp /Fe:x64\compute-tests.exe /Fo:x64\
-.\x64\compute-tests.exe
-cl /std:c++20 /EHsc /utf-8 /O2 tests\security.cpp src\common\secure.cpp /Fe:x64\security-tests.exe /Fo:x64\
-.\x64\security-tests.exe
-```
+Run `vanity-generator --version` and `vanity-generator --devices` to check the build and GPU selection. Each search runs known-answer tests on the selected GPU and verifies hits on the CPU. Use [offline verification](#offline-verification) or the [independent Python verifiers](tools) to check exported results.
 
 ### Comparing two builds
 
-Supply two trusted Release executables built for the same GPU. Put the baseline first. The comparison runs both executables, alternates their order and defaults to both backends with the median of three ten-second searches in CSV. Use `--backend cuda` or `--backend opencl` to select just one. Both builds must use the same device index on that backend. [tests/benchmark.py](tests/benchmark.py) remains available for scripted comparisons.
+Supply two trusted Release executables built for the same GPU. Put the baseline first. The comparison runs both executables, alternates their order and defaults to both backends with the median of three ten-second searches in CSV. Use `--backend cuda` or `--backend opencl` to select just one. Both builds must use the same device index on that backend. Redirect the CSV output to a file to keep the individual samples.
 
 ```powershell
 .\vanity-generator.exe -b .\baseline.exe .\vanity-generator.exe --seconds 15 --runs 3
