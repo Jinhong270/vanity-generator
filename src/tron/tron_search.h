@@ -75,7 +75,7 @@ VG_NOINLINE bool tron_characters_match(const uint32_t words[5], VG_IN(TronTarget
             rest = (uint32_t)(current % kBase58Chunk);
         }
         for (int k = 0; k < 5 && position >= first; ++k) {
-            if (((target.allowed[position] >> (rest % 58u)) & 1ull) == 0ull) {
+            if (((target.allowed[position] >> (rest % 58u)) & 1u) == 0) {
                 return false;
             }
             rest /= 58u;

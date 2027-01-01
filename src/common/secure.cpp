@@ -450,21 +450,33 @@ bool create_private_directory(const std::string& path_utf8, bool must_be_new, st
 
 #else
 
-static bool write_private_file(const std::string& path_utf8, const char* content, size_t size, bool exclusive, std::string& error)
+bool is_private_file_handle(int file, uint64_t* size)
+{
+    struct stat info{};
+    if (fstat(file, &info) != 0 || !S_ISREG(info.st_mode) || info.st_uid != geteuid() || info.st_nlink != 1 ||
+        (info.st_mode & (S_IRWXG | S_IRWXO)) != 0) {
+        return false;
+    }
+    if (size) {
+        *size = static_cast<uint64_t>(info.st_size);
+    }
+    return true;
+}
+
+static bool write_private_file(const std::string& path_utf8, const char* content, size_t size, bool exclusive,
+                               std::string& error, int directory = AT_FDCWD)
 {
     if (path_utf8.find('\0') != path_utf8.npos) {
         error = "invalid output path";
         return false;
     }
     const int flags = O_WRONLY | O_CREAT | O_NOFOLLOW | O_CLOEXEC | O_NOCTTY | O_NONBLOCK | (exclusive ? O_EXCL : O_APPEND);
-    const int fd = open(path_utf8.c_str(), flags, 0600);
+    const int fd = openat(directory, path_utf8.c_str(), flags, 0600);
     if (fd < 0) {
         error = exclusive ? "cannot create a new output file (choose an unused path)" : "cannot open the output file for writing";
         return false;
     }
-    struct stat info{};
-    if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_uid != geteuid() || info.st_nlink != 1 ||
-        (info.st_mode & (S_IRWXG | S_IRWXO)) != 0) {
+    if (!is_private_file_handle(fd)) {
         close(fd);
         error = "choose a private, regular output file owned only by your account, without links";
         return false;
@@ -492,6 +504,11 @@ static bool write_private_file(const std::string& path_utf8, const char* content
         return false;
     }
     return true;
+}
+
+bool create_private_file_at(int directory, const std::string& name, const char* content, size_t size, std::string& error)
+{
+    return write_private_file(name, content, size, true, error, directory);
 }
 
 bool create_private_directory(const std::string& path_utf8, bool must_be_new, std::string& error)

@@ -28,10 +28,10 @@ VG_HOST_DEVICE bool eth_target_hit(const uint32_t words[5], VG_IN(EthTarget) tar
     if (!sha1_target_hit(words, target.nibbles)) {
         return false;
     }
-    if (target.case_mask == 0ull) {
+    if (target.case_mask == 0) {
         return true;
     }
-    return ((eth_checksum_upper_bits(words) ^ target.case_upper) & target.case_mask) == 0ull;
+    return ((eth_checksum_upper_bits(words) ^ target.case_upper) & target.case_mask) == 0;
 }
 
 #if !defined(VG_TRON)

@@ -183,12 +183,12 @@ VG_NOINLINE void hmac_sha512_init(const uint8_t* key, uint32_t key_len, uint64_t
     uint64_t blk[16];
     sha512_iv(ipad);
     for (int i = 0; i < 16; ++i) {
-        blk[i] = sha_load_be64(kb + 8 * i) ^ 0x3636363636363636ull;
+        blk[i] = sha_load_be64(kb + 8 * i) ^ (uint64_t)0x3636363636363636ull;
     }
     sha512_compress(ipad, blk);
     sha512_iv(opad);
     for (int i = 0; i < 16; ++i) {
-        blk[i] = sha_load_be64(kb + 8 * i) ^ 0x5c5c5c5c5c5c5c5cull;
+        blk[i] = sha_load_be64(kb + 8 * i) ^ (uint64_t)0x5c5c5c5c5c5c5c5cull;
     }
     sha512_compress(opad, blk);
 }
@@ -206,7 +206,7 @@ VG_NOINLINE void hmac_sha512_oneblock(const uint8_t* key, uint32_t key_len, cons
         buf[i] = data[i];
     }
     buf[data_len] = 0x80;
-    const uint64_t bits = (128ull + data_len) * 8ull;
+    const uint64_t bits = ((uint64_t)128 + data_len) * 8;
     for (int i = 0; i < 8; ++i) {
         buf[127 - i] = (uint8_t)(bits >> (8 * i));
     }

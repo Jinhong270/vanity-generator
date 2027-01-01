@@ -1,8 +1,12 @@
 #pragma once
 
+#if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
 
 #define CL_TARGET_OPENCL_VERSION 120
 #include <CL/cl.h>
@@ -36,7 +40,11 @@
     F(clFinish)
 
 struct OpenClApi {
+#if defined(_WIN32)
     HMODULE module = nullptr;
+#else
+    void* module = nullptr;
+#endif
     std::string error;
 
 #define VG_DECLARE(name) decltype(&::name) name = nullptr;
@@ -45,14 +53,22 @@ struct OpenClApi {
 
     OpenClApi()
     {
+#if defined(_WIN32)
         module = LoadLibraryExW(L"OpenCL.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        const auto symbol = [this](const char* name) { return GetProcAddress(module, name); };
+        const char* library = "OpenCL.dll";
+#else
+        const char* library = "libOpenCL.so.1";
+        module = dlopen(library, RTLD_NOW | RTLD_LOCAL);
+        const auto symbol = [this](const char* name) { return dlsym(module, name); };
+#endif
         if (module == nullptr) {
-            error = "OpenCL.dll was not found. Install your GPU vendor's OpenCL driver";
+            error = std::string(library) + " was not found. Install the OpenCL loader and your GPU vendor's driver";
             return;
         }
 #define VG_BIND(name) \
-        name = reinterpret_cast<decltype(name)>(GetProcAddress(module, #name)); \
-        if (!name) { error = "OpenCL 1.2 is required. Missing " #name " in OpenCL.dll"; return; }
+        name = reinterpret_cast<decltype(name)>(symbol(#name)); \
+        if (!name) { error = std::string("OpenCL 1.2 is required. Missing " #name " in ") + library; return; }
         VG_OPENCL_FUNCTIONS(VG_BIND)
 #undef VG_BIND
     }
@@ -60,7 +76,11 @@ struct OpenClApi {
     ~OpenClApi()
     {
         if (module) {
+#if defined(_WIN32)
             FreeLibrary(module);
+#else
+            dlclose(module);
+#endif
         }
     }
 

@@ -3,6 +3,19 @@
 All notable changes to this project are listed here. The project follows [Semantic Versioning](https://semver.org/).
 `vanity-generator --version` prints the version of the binary.
 
+## 1.8.0 - 2027-01-01
+
+### Added
+
+- A [Linux x64 release](https://github.com/Jinhong270/vanity-generator/releases/tag/v1.8.0) alongside the Windows x64 ZIP. Both include CUDA, OpenCL, all six generators, offline verification, GPU monitoring and benchmarks.
+- A [Linux CMake build](README.md#linux) with embedded OpenCL sources and optional CUDA. The Linux binary loads the OpenCL driver at runtime and stores compiled kernels in a private `./kernels/` directory.
+- Linux benchmarks support executable paths without a file extension. Each build runs in its own temporary directory.
+
+### Fixed
+
+- Linux restores terminal echo when a hidden input prompt is interrupted. Command-line regression tests cover the prompt, offline verification, device listing and benchmark cleanup.
+- OpenCL kernels keep masks, shifts and length calculations within 64 bits on compilers that treat `unsigned long long` as a 128-bit type.
+
 ## 1.7.4 - 2026-12-27
 
 ### Performance

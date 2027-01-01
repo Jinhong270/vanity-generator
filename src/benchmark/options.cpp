@@ -185,7 +185,12 @@ benchmark::Options benchmark::parse(const std::vector<std::string>& args, const 
         } else if (arg == "--voltage") {
             check(value() == "off", "benchmarks use --voltage off");
         } else if (!arg.empty() && arg.front() != '-') {
-            if (ascii_lower(arg).ends_with(".exe")) {
+#if defined(_WIN32)
+            const bool executable = ascii_lower(arg).ends_with(".exe");
+#else
+            const bool executable = arg.find('/') != arg.npos;
+#endif
+            if (executable) {
                 const auto path = full_path(arg);
                 std::error_code ec;
                 check(fs::is_regular_file(path, ec), "benchmark executable not found");
@@ -197,7 +202,7 @@ benchmark::Options benchmark::parse(const std::vector<std::string>& args, const 
             throw std::invalid_argument("unsupported benchmark option. Patterns and key output are managed automatically");
         }
     }
-    check(result.builds.empty() || result.builds.size() == 2, "supply both baseline.exe and candidate.exe or neither");
+    check(result.builds.empty() || result.builds.size() == 2, "supply both executable paths or neither");
     if (!result.builds.empty()) {
         result.csv = true;
         if (!repeated) {
@@ -246,7 +251,7 @@ void print_benchmark_usage(std::ostream& out)
 {
     out << "Usage: vanity-generator --benchmark [case] [options]\n"
            "       vanity-generator <command> -b [options]\n"
-           "       vanity-generator -b baseline.exe candidate.exe [options]\n"
+           "       vanity-generator -b <baseline-path> <candidate-path> [options]\n"
            "\n"
            "  --benchmark, -b    run all cases, or select one or more with --case\n"
            "  --case <name>      eth, tron, tron-prefix, sol, ton, onion, gpg, eth-bip39,\n"
@@ -263,7 +268,7 @@ void print_benchmark_usage(std::ostream& out)
            "  --csv              print results and individual samples as CSV\n"
            "  --log <file>       record telemetry for one throughput run\n"
            "\n"
-           "Without EXEs, benchmarks use this build. Comparing two trusted EXEs alternates\n"
+           "Without paths, benchmarks use this build. Comparing two trusted builds alternates\n"
            "their order and defaults to both backends, three runs and CSV. Test keys are\n"
            "discarded. Press Ctrl+C to stop.\n";
 }

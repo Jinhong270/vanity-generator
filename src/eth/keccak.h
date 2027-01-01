@@ -126,7 +126,7 @@ VG_NOINLINE uint64_t eth_checksum_upper_bits(const uint32_t words[5])
         const uint32_t hash_byte = (uint32_t)(s[byte_index >> 3] >> (8 * (byte_index & 7))) & 0xFFu;
         const uint32_t hash_nibble = (i & 1) != 0 ? (hash_byte & 15u) : (hash_byte >> 4);
         if (nibble >= 10u && hash_nibble >= 8u) {
-            bits |= 1ull << i;
+            bits |= (uint64_t)1 << i;
         }
     }
     return bits;

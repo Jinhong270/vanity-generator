@@ -109,7 +109,7 @@ VG_HOST_DEVICE bool ton_match_public(VG_IN(F25519) point, TON_CONSTANT const Ton
         VG_UNROLL
         for (int j = 0; j < 4; ++j) {
             const uint32_t digit = (group >> (18 - j * 6)) & 63u;
-            if (((target->allowed[i * 4 + j] >> digit) & 1ull) == 0) {
+            if (((target->allowed[i * 4 + j] >> digit) & 1u) == 0) {
                 return false;
             }
         }
@@ -154,7 +154,7 @@ VG_NOINLINE void ton_seed_init(const uint8_t* phrase, uint32_t length, VG_IN(Mne
     }
     block[label_size + 3] = 1;
     block[label_size + 4] = 0x80;
-    sha_store_be64(block + 120, (128ull + label_size + 4) * 8);
+    sha_store_be64(block + 120, ((uint64_t)128 + label_size + 4) * 8);
     uint64_t salt[1][16];
     for (int i = 0; i < 16; ++i) {
         salt[0][i] = sha_load_be64(block + i * 8);

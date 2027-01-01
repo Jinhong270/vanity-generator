@@ -43,7 +43,7 @@ Tables build_tables()
     pt_from_affine(&base, generator);
     const Pt first = base;
     std::vector<Pt> points;
-    points.reserve(kBaseTableSize + kEthBatch);
+    points.reserve(static_cast<size_t>(kBaseTableSize) + kEthBatch);
     for (int w = 0; w < kBaseWindows; ++w) {
         Pt entry = base;
         for (int j = 0; j < kBaseWindowEntries; ++j) {

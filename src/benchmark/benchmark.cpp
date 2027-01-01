@@ -1,9 +1,11 @@
 #include "benchmark.h"
 #include "options.h"
 
+#if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -39,6 +41,7 @@ void handle_signal(int)
 
 fs::path current_build()
 {
+#if defined(_WIN32)
     std::wstring path(32768, 0);
     const auto size = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
     if (!size || size >= path.size()) {
@@ -46,6 +49,9 @@ fs::path current_build()
     }
     path.resize(size);
     return path;
+#else
+    return fs::read_symlink("/proc/self/exe");
+#endif
 }
 
 struct Workspace {
@@ -197,7 +203,7 @@ double measure(const Options& options, const Case& item, const std::string& back
     std::string text;
     WipeGuard guard(text);
     const auto start = Clock::now();
-    const bool success = capture_process(exe.native(), args, workspace.path.native(), text,
+    const bool success = capture_process(exe, args, workspace.path, text,
                                          (options.seconds + 240u) * 1000u, true, stop_requested);
     const double elapsed = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
     std::error_code ec;
@@ -310,7 +316,9 @@ int benchmark_main(const std::vector<std::string>& args, const std::string& comm
         }
         std::signal(SIGINT, handle_signal);
         std::signal(SIGTERM, handle_signal);
+#if defined(SIGBREAK)
         std::signal(SIGBREAK, handle_signal);
+#endif
         std::vector<std::unique_ptr<Workspace>> workspaces;
         for (size_t i = 0; i < options.builds.size(); ++i) {
             workspaces.push_back(std::make_unique<Workspace>());

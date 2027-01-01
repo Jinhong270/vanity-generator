@@ -119,7 +119,7 @@ bool check_addresses(std::string& error)
 {
     for (const AddressVector& vector : kAddressVectors) {
         EthAddress address;
-        uint32_t words[5];
+        uint32_t words[5]{};
         if (!load_address(vector.address_hex, address, words) || tron_address_text(address) != vector.text) {
             return fail(error, std::string("TRON address encoding mismatch for ") + vector.text);
         }

@@ -1,16 +1,22 @@
 #include "gpu_backend.h"
 
+#if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
 #include <dxgi.h>
 #include <wrl/client.h>
+#else
+#include <filesystem>
+#include <fstream>
+#endif
 
 #include <algorithm>
 #include <future>
 #include <iostream>
 #include <utility>
 
+#include "command.h"
 #include "cuda_backend.h"
 #include "../opencl/opencl_backend.h"
 
@@ -18,6 +24,7 @@ namespace {
 
 bool has_nvidia_adapter()
 {
+#if defined(_WIN32)
     using Microsoft::WRL::ComPtr;
     ComPtr<IDXGIFactory1> factory;
     if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) {
@@ -33,6 +40,18 @@ bool has_nvidia_adapter()
             return true;
         }
     }
+#else
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    for (fs::directory_iterator it("/sys/bus/pci/devices", ec), end; !ec && it != end; it.increment(ec)) {
+        unsigned vendor = 0, device_class = 0;
+        if (std::ifstream(it->path() / "vendor") >> std::hex >> vendor && vendor == 0x10de &&
+            std::ifstream(it->path() / "class") >> std::hex >> device_class && (device_class >> 16) == 0x03) {
+            return true;
+        }
+    }
+    return fs::exists("/dev/nvidiactl", ec) || fs::exists("/usr/lib/wsl/lib/libcuda.so.1", ec);
+#endif
 }
 
 std::string cuda_error(GpuDecision decision, const std::string& detail)
@@ -147,7 +166,7 @@ std::unique_ptr<GpuBackend> open_gpu(const GpuOptions& options, GpuTask task, st
                 return false;
             }
             if (!cuda.info.pci_bus_id.empty() && !device.info.pci_bus_id.empty()) {
-                return _stricmp(cuda.info.pci_bus_id.c_str(), device.info.pci_bus_id.c_str()) == 0;
+                return ascii_lower(cuda.info.pci_bus_id) == ascii_lower(device.info.pci_bus_id);
             }
             return cuda.info.name == device.info.name;
         });

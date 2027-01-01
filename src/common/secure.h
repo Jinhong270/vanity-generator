@@ -20,6 +20,9 @@ bool create_private_directory(const std::string& path_utf8, bool must_be_new, st
 #if defined(_WIN32)
 void* open_private_directory(const std::string& path_utf8, bool must_be_new, std::string& error);
 bool is_private_file_handle(void* file);
+#else
+bool is_private_file_handle(int file, uint64_t* size = nullptr);
+bool create_private_file_at(int directory, const std::string& name, const char* content, size_t size, std::string& error);
 #endif
 
 template <typename String>

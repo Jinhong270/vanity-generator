@@ -16,14 +16,8 @@
 #include <windows.h>
 #include <shlobj.h>
 #else
-#include <cerrno>
 #include <dlfcn.h>
-#include <fcntl.h>
-#include <signal.h>
-#include <spawn.h>
-#include <sys/wait.h>
 #include <unistd.h>
-extern char** environ;
 #endif
 
 namespace {
@@ -56,7 +50,6 @@ constexpr int kClockMem = 2;
 constexpr int kTempGpu = 0;
 constexpr int kThresholdShutdown = 0;
 constexpr int kThresholdSlowdown = 1;
-constexpr size_t kCaptureLimit = 64 * 1024;
 
 #if defined(_WIN32)
 using PathString = std::wstring;
@@ -329,7 +322,7 @@ PathString find_smi()
 #if defined(VG_TEST_SMI_PATH)
     return std::string(VG_TEST_SMI_PATH);
 #else
-    const char* candidates[] = {"/usr/bin/nvidia-smi", "/usr/local/bin/nvidia-smi", "/bin/nvidia-smi"};
+    const char* candidates[] = {"/usr/bin/nvidia-smi", "/usr/local/bin/nvidia-smi", "/bin/nvidia-smi", "/usr/lib/wsl/lib/nvidia-smi"};
     for (const char* path : candidates) {
         if (access(path, X_OK) == 0) {
             return std::string(path);
@@ -340,98 +333,10 @@ PathString find_smi()
 #endif
 }
 
-#if defined(_WIN32)
-
-bool run_capture(const PathString& exe, const std::vector<std::string>& args, std::string& output, unsigned timeout_ms)
-{
-    return capture_process(exe, args, exe.substr(0, exe.find_last_of(L'\\')), output, timeout_ms);
-}
-
-#else
-
-bool run_capture(const PathString& exe, const std::vector<std::string>& args, std::string& output, unsigned timeout_ms)
-{
-    int fds[2];
-    if (pipe2(fds, O_CLOEXEC) != 0) {
-        return false;
-    }
-    posix_spawn_file_actions_t actions;
-    if (fds[0] <= STDERR_FILENO || fds[1] <= STDERR_FILENO || posix_spawn_file_actions_init(&actions) != 0) {
-        close(fds[0]);
-        close(fds[1]);
-        return false;
-    }
-    bool ready = posix_spawn_file_actions_adddup2(&actions, fds[1], STDOUT_FILENO) == 0 &&
-                 posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0) == 0 &&
-                 posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0) == 0;
-#if defined(__GLIBC_PREREQ)
-#if __GLIBC_PREREQ(2, 34)
-    ready = ready && posix_spawn_file_actions_addclosefrom_np(&actions, STDERR_FILENO + 1) == 0;
-#endif
-#endif
-    std::vector<std::string> owned;
-    owned.push_back(exe);
-    owned.insert(owned.end(), args.begin(), args.end());
-    std::vector<char*> argv;
-    for (std::string& item : owned) {
-        argv.push_back(&item[0]);
-    }
-    argv.push_back(nullptr);
-    pid_t pid = 0;
-    const int rc = ready ? posix_spawn(&pid, exe.c_str(), &actions, nullptr, argv.data(), environ) : -1;
-    posix_spawn_file_actions_destroy(&actions);
-    close(fds[1]);
-    if (rc != 0) {
-        close(fds[0]);
-        return false;
-    }
-    const int flags = fcntl(fds[0], F_GETFL, 0);
-    const bool nonblocking = flags >= 0 && fcntl(fds[0], F_SETFL, flags | O_NONBLOCK) == 0;
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
-    auto drain = [&]() {
-        char buffer[1024];
-        while (std::chrono::steady_clock::now() < deadline) {
-            const ssize_t n = read(fds[0], buffer, sizeof(buffer));
-            if (n < 0 && errno == EINTR) {
-                continue;
-            }
-            if (n <= 0) {
-                return n == 0 || errno == EAGAIN || errno == EWOULDBLOCK;
-            }
-            if (output.size() + static_cast<size_t>(n) > kCaptureLimit) {
-                return false;
-            }
-            output.append(buffer, static_cast<size_t>(n));
-        }
-        return false;
-    };
-    int status = 0;
-    while (nonblocking && drain()) {
-        const pid_t waited = waitpid(pid, &status, WNOHANG);
-        if (waited == pid) {
-            const bool ok = drain() && WIFEXITED(status) && WEXITSTATUS(status) == 0;
-            close(fds[0]);
-            return ok;
-        }
-        if (waited < 0 && errno != EINTR) {
-            close(fds[0]);
-            return false;
-        }
-        usleep(10000);
-    }
-    kill(pid, SIGKILL);
-    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
-    }
-    close(fds[0]);
-    return false;
-}
-
-#endif
-
 Probe query_voltage(const PathString& exe, const std::string& target, double& volts)
 {
     std::string output;
-    if (!run_capture(exe, {"-q", "-d", "VOLTAGE", "-i", target}, output, 8000)) {
+    if (!capture_process(exe, {"-q", "-d", "VOLTAGE", "-i", target}, std::filesystem::path(exe).parent_path(), output, 8000)) {
         return Probe::Failed;
     }
     return parse_voltage(output, volts);

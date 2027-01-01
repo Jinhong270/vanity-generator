@@ -7,7 +7,10 @@
 #define NOMINMAX
 #include <windows.h>
 #else
+#include <atomic>
+#include <csignal>
 #include <errno.h>
+#include <poll.h>
 #include <termios.h>
 #include <unistd.h>
 #endif
@@ -91,12 +94,63 @@ bool read_handle_line(HANDLE input, SecureString& out, std::string& error)
 
 #else
 
-bool read_fd_line(SecureString& out, std::string& error)
+std::atomic<int> prompt_signal{0};
+static_assert(std::atomic<int>::is_always_lock_free);
+
+class PromptSignals {
+public:
+    bool install()
+    {
+        struct sigaction action{};
+        action.sa_handler = [](int signal) { prompt_signal.store(signal); };
+        sigemptyset(&action.sa_mask);
+        for (int signal : signals_) {
+            if (sigaction(signal, &action, &previous_[count_]) != 0) {
+                return false;
+            }
+            ++count_;
+        }
+        return true;
+    }
+
+    ~PromptSignals()
+    {
+        while (count_) {
+            --count_;
+            sigaction(signals_[count_], &previous_[count_], nullptr);
+        }
+        if (const int signal = prompt_signal.exchange(0)) {
+            std::raise(signal);
+        }
+    }
+
+private:
+    static constexpr int signals_[] = {SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGTSTP, SIGPIPE};
+    struct sigaction previous_[sizeof(signals_) / sizeof(signals_[0])]{};
+    size_t count_ = 0;
+};
+
+bool read_fd_line(SecureString& out, std::string& error, bool terminal)
 {
     char c = 0;
     bool ok = false;
     bool done = false;
     while (!done) {
+        if (terminal) {
+            if (prompt_signal.load()) {
+                error = "input interrupted";
+                break;
+            }
+            pollfd input{STDIN_FILENO, POLLIN, 0};
+            const int ready = poll(&input, 1, 100);
+            if (ready == 0 || (ready < 0 && errno == EINTR)) {
+                continue;
+            }
+            if (ready < 0) {
+                error = "could not read the passphrase";
+                break;
+            }
+        }
         const ssize_t n = read(STDIN_FILENO, &c, 1);
         if (n < 0) {
             if (errno != EINTR) {
@@ -166,32 +220,37 @@ bool read_secret_line(const std::string& prompt, SecureString& out, std::string&
 #else
     termios saved;
     if (tcgetattr(STDIN_FILENO, &saved) == 0) {
+        PromptSignals signals;
         termios hidden = saved;
         if (visible) {
             hidden.c_lflag |= ECHO;
         } else {
             hidden.c_lflag &= ~static_cast<tcflag_t>(ECHO);
         }
-        if (tcsetattr(STDIN_FILENO, TCSANOW, &hidden) != 0) {
+        if (!signals.install() || tcsetattr(STDIN_FILENO, TCSANOW, &hidden) != 0) {
             error = "could not disable passphrase echo";
         } else {
             if (tcgetattr(STDIN_FILENO, &hidden) != 0 || (!visible && (hidden.c_lflag & ECHO) != 0)) {
                 error = "could not disable passphrase echo";
             } else {
                 show_prompt();
-                ok = read_fd_line(out, error);
+                ok = read_fd_line(out, error, true);
                 if (!visible) {
                     std::fputs("\n", stderr);
                 }
             }
-            if (tcsetattr(STDIN_FILENO, TCSANOW, &saved) != 0) {
+            int restored;
+            do {
+                restored = tcsetattr(STDIN_FILENO, ok ? TCSANOW : TCSAFLUSH, &saved);
+            } while (restored != 0 && errno == EINTR);
+            if (restored != 0) {
                 error = "could not restore terminal input mode";
                 ok = false;
             }
         }
     } else if (errno == ENOTTY) {
         show_prompt();
-        ok = read_fd_line(out, error);
+        ok = read_fd_line(out, error, false);
     } else {
         error = "could not determine terminal input mode";
     }

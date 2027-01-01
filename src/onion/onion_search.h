@@ -33,7 +33,7 @@ VG_NOINLINE uint32_t onion_checksum(const uint32_t pub[8])
         s[i] = 0ull;
     }
     s[0] = 0x63206E6F696E6F2Eull;
-    s[1] = 0x006D75736B636568ull | (p0 << 56);
+    s[1] = (uint64_t)0x006D75736B636568ull | (p0 << 56);
     s[2] = (p0 >> 8) | (p1 << 56);
     s[3] = (p1 >> 8) | (p2 << 56);
     s[4] = (p2 >> 8) | (p3 << 56);

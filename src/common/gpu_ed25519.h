@@ -32,7 +32,7 @@ bool ton_seed_rounds(const StopCheck& stop, Advance advance, bool& cancelled)
             cancelled = true;
             return true;
         }
-        const uint32_t rounds = remaining < kTonRoundsPerLaunch ? remaining : kTonRoundsPerLaunch;
+        const uint32_t rounds = remaining < kTonRoundsPerLaunch ? remaining : static_cast<uint32_t>(kTonRoundsPerLaunch);
         if (!advance(rounds)) {
             return false;
         }

@@ -2,7 +2,7 @@
 
 GPU-accelerated vanity generator for **OpenPGP (GnuPG) keys**, **Ethereum addresses**, **TRON addresses**, **Solana addresses**, **TON addresses** and **Tor onion addresses**, with a live dashboard that shows search speed, board power, GPU voltage and energy efficiency. Command line only. Supports CUDA on NVIDIA GPUs and OpenCL on GPUs from AMD, Intel, NVIDIA and other vendors.
 
-Current version **v1.7.4**. Run `vanity-generator --version` to check your build. See [CHANGELOG.md](CHANGELOG.md) for the version history.
+Current version **[v1.8.0](https://github.com/Jinhong270/vanity-generator/releases/tag/v1.8.0)** for Linux and Windows x64. Run `vanity-generator --version` to check your build. See [CHANGELOG.md](CHANGELOG.md) for the version history.
 
 The same executable can [verify results offline](#offline-verification) and [benchmark your GPU](#gpu-benchmarks). Both features work without Python.
 
@@ -36,6 +36,20 @@ vanity-generator --version       print the version
 Aliases also work with help. Try `vanity-generator help ethereum` or `vanity-generator tor --help`.
 
 ## Quick start
+
+Download the [Linux x64 tarball](https://github.com/Jinhong270/vanity-generator/releases/download/v1.8.0/vanity-generator-v1.8.0-linux-x64.tar.gz) or [Windows x64 ZIP](https://github.com/Jinhong270/vanity-generator/releases/download/v1.8.0/vanity-generator-v1.8.0-win-x64.zip). Compare the archive's SHA-256 with the [release checksums](https://github.com/Jinhong270/vanity-generator/releases/download/v1.8.0/SHA256SUMS) before extracting it. Both archives include the executable, documentation and Python verification tools.
+
+On Linux, run these commands from the folder containing the tarball and `SHA256SUMS`.
+
+```sh
+sha256sum -c SHA256SUMS --ignore-missing
+tar -xzf vanity-generator-v1.8.0-linux-x64.tar.gz
+cd vanity-generator-v1.8.0-linux-x64
+./vanity-generator --version
+./vanity-generator --devices
+```
+
+Use `./vanity-generator` on Linux or `.\vanity-generator.exe` in Windows PowerShell when running from the extracted directory. Quote patterns containing `*` so the shell passes them through unchanged. See [Requirements](#requirements) for drivers and [Build](#build) to compile from source.
 
 Use a trusted local directory and let the program create separate files for keys and telemetry. It only appends to private, single-link files owned by your account. A failed export stops the search with an error and keeps the unsaved secret off the console. Use `--hide-secret` to suppress secrets on successful exports too.
 
@@ -99,7 +113,7 @@ Each run launches the selected executable in a private temporary working directo
 
 ## GPU selection
 
-The Windows x64 release includes both CUDA and OpenCL. Use the same executable for `gpg`, `eth`, `tron`, `sol`, `ton` and `onion`, including aliases and the Ethereum, TRON, Solana and TON mnemonic modes. The device line shows which backend is running.
+The Linux and Windows x64 releases include both CUDA and OpenCL. Use the same executable for `gpg`, `eth`, `tron`, `sol`, `ton` and `onion`, including aliases and the Ethereum, TRON, Solana and TON mnemonic modes. The device line shows which backend is running.
 
 Run `vanity-generator --devices` to list every device reported by OpenCL and CUDA. A GPU supported by both appears in both groups. Each group has its own indices starting at 0. Use the OpenCL indices with `--opencl --device <n>`. The marker `[-]` identifies OpenCL devices that cannot be selected, including CPUs and incompatible GPUs.
 
@@ -127,7 +141,7 @@ The first OpenCL search compiles the selected kernel from the embedded source an
 
 On the next compatible run, `OpenCL: loaded cached kernel` confirms reuse. Changing the search pattern does not require a new build. A different kernel, build option, GPU or driver gets a separate cache entry. Startup self-tests still run every time.
 
-Each `opencl-*.bin` contains compiled code and a checksum protected by your Windows account. If a file is damaged or the driver rejects it, the program rebuilds from source. A search can still run when the cache cannot be written. To force a rebuild, close the program and delete its `opencl-*.bin` files from `./kernels/`.
+Each `opencl-*.bin` contains compiled code and a checksum. Linux uses a private directory (mode `0700`) and files (mode `0600`). Windows protects the checksum with DPAPI. Use a trusted working directory. If a file is damaged or the driver rejects it, the program rebuilds from source. A search can still run when the cache cannot be written. To force a rebuild, close the program and delete its `opencl-*.bin` files from `./kernels/`.
 
 ## Measured performance
 
@@ -151,7 +165,7 @@ In an interactive terminal the generators draw a live panel under their output i
 Example of the overview (the numbers are made up, the layout is real):
 
 ```
- vanity-generator v1.7.4 · eth · private key                              00:04:12  ● RUNNING
+ vanity-generator v1.8.0 · eth · private key                              00:04:12  ● RUNNING
  NVIDIA GeForce RTX 5090 · CUDA sm_120 · 170 SM · 32 GB · PCIe Gen5 x16 · driver 581.42
  ───────────────────────────────────────────────────────────────────────────────────────────────
  SPEED       1.84 GH/s    ▅▆▇██▇▇██▇█▇▇▇█████▇██▇██▇██  avg 1.82 GH/s · peak 1.91 GH/s
@@ -229,6 +243,10 @@ Shows the hardware view of GPU number `n` (as listed by `nvidia-smi`, default 0)
 ## Project layout
 
 ```
+CMakeLists.txt        Linux build with OpenCL and optional CUDA
+cmake/                embeds the OpenCL sources listed in vanity-generator.rc
+tests/linux_cli.py    Linux command-line tests that run without a GPU
+tests/opencl_kernels.cpp  optional compilation check for all ten OpenCL workloads
 src/main.cpp          command dispatcher
 src/verify/           offline checks for keys, phrases, exported files and onion services
 src/benchmark/        throughput, latency and build comparisons
@@ -251,13 +269,42 @@ tools/verify_onion.py independent verifier for onion key folders
 
 ## Requirements
 
-The prebuilt Windows 10/11 x64 executable needs the Microsoft Visual C++ x64 runtime and a current GPU driver. For CUDA, the release links the runtime statically and checks the NVIDIA driver and the selected device at startup. You can run it without the CUDA Toolkit. For OpenCL, install the GPU vendor's OpenCL driver.
+- **Linux x64** uses glibc 2.34 or newer. Use a local filesystem that supports Unix permissions. Under WSL 2, keep outputs in your Linux home directory. A mounted Windows drive may report shared permissions and cause the export to fail.
+- **Windows 10/11 x64** needs the Microsoft Visual C++ x64 runtime.
+- **CUDA** needs a compatible NVIDIA driver. The release binaries link the CUDA runtime statically, so the CUDA Toolkit is only needed to compile the backend. The Linux package includes native kernels for SM 7.5, 8.0, 8.6, 8.9, 9.0, 10.0 and 12.0, plus PTX for compute capability 12.0. The Windows package targets SM 8.6, 8.9 and 12.0.
+- **OpenCL** needs the system loader (`libOpenCL.so.1` on Linux) and a GPU driver with OpenCL C 1.2 support. On Ubuntu and Debian the loader package is `ocl-icd-libopencl1`. CUDA can run without an OpenCL platform.
+- **Offline verification** runs on the CPU even when neither GPU backend is available.
 
 ## Build
 
+### Linux
+
+Use CMake 3.20 or newer, a C++20 compiler, and the Khronos OpenCL C headers. On Ubuntu or Debian, install `build-essential cmake opencl-c-headers`. From the repository root, build the OpenCL version with the following commands.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+./build/vanity-generator --devices
+```
+
+For CUDA and OpenCL, install the NVIDIA CUDA Toolkit and put `nvcc` on your `PATH`. The toolkit can also supply the OpenCL headers. This example targets SM 8.6, 8.9 and 12.0. Set `CMAKE_CUDA_ARCHITECTURES` to the architectures supported by your GPU and toolkit.
+
+```sh
+cmake -S . -B build-cuda -DCMAKE_BUILD_TYPE=Release -DVG_WITH_CUDA=ON \
+  -DCMAKE_CUDA_ARCHITECTURES="86-real;89-real;120"
+cmake --build build-cuda --parallel
+./build-cuda/vanity-generator --devices
+```
+
+If the headers are outside the default search paths, pass `-DOPENCL_INCLUDE_DIR=/path/to/include` pointing to the parent of `CL/`. The executable embeds the kernels, so it can run outside the source tree. On NVIDIA, use `--opencl --force` with an OpenCL-only build. With Python 3.8 or newer installed at configure time, run `ctest --test-dir build --output-on-failure` or substitute `build-cuda`.
+
+Add `-DVG_TEST_OPENCL=ON` when configuring to test kernel compilation with the installed OpenCL compilers. This test also accepts software OpenCL devices. Actual searches still require a GPU.
+
+### Windows
+
 Use Visual Studio 2026 with the **Desktop development with C++** workload. The project needs the [Khronos OpenCL headers](https://github.com/KhronosGroup/OpenCL-Headers) for both builds. The CUDA Toolkit also supplies these headers.
 
-### CUDA and OpenCL
+#### CUDA and OpenCL
 
 Install the NVIDIA CUDA Toolkit 13.x with Visual Studio Integration. Open `vanity-generator.slnx` and build `Release | x64`. MSBuild reads the toolkit version from `CUDA_PATH`. You can specify a version in a Visual Studio Developer PowerShell session.
 
@@ -267,7 +314,7 @@ msbuild vanity-generator.vcxproj /p:Configuration=Release /p:Platform=x64 /p:Ena
 
 The project targets `sm_86`, `sm_89` and `sm_120`. Edit `CodeGeneration` to add other CUDA architectures.
 
-### OpenCL only
+#### OpenCL only
 
 When the CUDA MSBuild files are missing the project builds without CUDA. To request this explicitly, set `EnableCuda=false` and point `OpenCLIncludeDir` at the folder containing `CL\cl.h` and `CL\cl_ext.h`.
 
@@ -284,6 +331,12 @@ Run `vanity-generator --version` and `vanity-generator --devices` to check the b
 ### Comparing two builds
 
 Supply two trusted Release executables built for the same GPU. Put the baseline first. The comparison runs both executables, alternates their order and defaults to both backends with the median of three ten-second searches in CSV. Use `--backend cuda` or `--backend opencl` to select just one. Both builds must use the same device index on that backend. Redirect the CSV output to a file to keep the individual samples.
+
+On Linux, use absolute paths or relative paths containing a slash. The benchmark resolves both paths before entering the temporary directories.
+
+```sh
+./vanity-generator -b ./baseline ./vanity-generator --backend cuda --case eth --runs 3
+```
 
 ```powershell
 .\vanity-generator.exe -b .\baseline.exe .\vanity-generator.exe --seconds 15 --runs 3
@@ -559,9 +612,9 @@ See [SECURITY.md](SECURITY.md) for the full model. In short:
 - `no OpenCL GPU found` or `no OpenCL platform found` means the system loader could not find a GPU driver. Install the vendor driver and check the OpenCL device index.
 - `CUDA <version>.props was not found`: install the Visual Studio Integration component of the CUDA Toolkit, or pass `/p:CudaVersion=<installed version>`.
 - `nvcc fatal : Host compiler targets unsupported OS` or other host compiler errors: install the "MSVC v143 build tools" component and set `PlatformToolset` to `v143`.
-- If a CUDA kernel is unavailable for your card, install the vendor OpenCL driver for automatic fallback or add the architecture to `CodeGeneration` and rebuild.
+- If a CUDA kernel is unavailable for your card, install the vendor OpenCL driver for automatic fallback or add the architecture to `CMAKE_CUDA_ARCHITECTURES` (Linux) or `CodeGeneration` (Windows) and rebuild.
 - `GPU self-test failed`: the GPU produced a wrong result for a known test. Do not use the program on this machine until the cause is found (overclocking, an unstable GPU or a broken driver are the usual suspects).
-- The dashboard shows `no telemetry`: NVML (`nvml.dll`) was not found or does not know the GPU. Run `vanity-generator monitor` to see the reason. The generators work without it.
+- If the dashboard shows `no telemetry`, run `vanity-generator monitor` to check NVML (`libnvidia-ml.so.1` on Linux or `nvml.dll` on Windows). The generators work without it.
 - `VOLTAGE n/a`: your driver does not report a core voltage through `nvidia-smi -q -d VOLTAGE`. Run that command yourself; if it prints `N/A` too, there is nothing the program can read.
 - `warning: secret memory could not be locked in RAM`: the operating system refused to pin the secret buffers (on Linux the `memlock` limit is too low, on Windows the working-set quota could not be raised). The search still works and every secret is still wiped, but the system may page it out; see [SECURITY.md](SECURITY.md).
 - `onion`: `cannot create the directory`: the parent folder of `--output` does not exist or is not writable. The folder itself is created automatically.

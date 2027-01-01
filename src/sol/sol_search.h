@@ -44,7 +44,7 @@ VG_HOST_DEVICE bool sol_match_public(VG_IN(F25519) pub, SOL_CONSTANT const SolTa
         uint32_t v = chunks[i];
         for (int j = 0; j < 4 && position; ++j) {
             const uint64_t mask = target->allowed[length - kSolMinLength][--position];
-            if (((mask >> (v % 58u)) & 1ull) == 0) {
+            if (((mask >> (v % 58u)) & 1u) == 0) {
                 return false;
             }
             v /= 58u;

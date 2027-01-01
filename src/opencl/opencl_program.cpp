@@ -4,6 +4,10 @@
 #include <cstdio>
 #include <vector>
 
+#if !defined(_WIN32)
+#include "opencl_sources.h"
+#endif
+
 namespace {
 
 constexpr const char* kBuildOptions = "-cl-std=CL1.2";
@@ -11,11 +15,17 @@ constexpr const char* kPortableOptions = "-cl-std=CL1.2 -DVG_PORTABLE=1";
 
 bool append_source(std::string& source, const std::string& label, std::string& error)
 {
+#if defined(_WIN32)
     const std::wstring name(label.begin(), label.end());
     const HRSRC resource = FindResourceW(nullptr, name.c_str(), RT_RCDATA);
     const HGLOBAL handle = resource ? LoadResource(nullptr, resource) : nullptr;
     const char* bytes = handle ? static_cast<const char*>(LockResource(handle)) : nullptr;
     const DWORD size = resource ? SizeofResource(nullptr, resource) : 0;
+#else
+    const auto part = embedded_opencl_source(label);
+    const char* bytes = part.data();
+    const size_t size = part.size();
+#endif
     if (bytes == nullptr || size == 0) {
         error = "missing embedded OpenCL source " + label;
         return false;

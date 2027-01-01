@@ -376,3 +376,5 @@ hs_ed25519_public_key
 onion-keys/
 *.onion/
 kernels/
+/build/
+/build-*/
