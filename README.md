@@ -37,12 +37,11 @@ Aliases also work with help. Try `vanity-generator help ethereum` or `vanity-gen
 
 ## Quick start
 
-Download the [Linux x64 tarball](https://github.com/Jinhong270/vanity-generator/releases/download/v1.8.0/vanity-generator-v1.8.0-linux-x64.tar.gz) or [Windows x64 ZIP](https://github.com/Jinhong270/vanity-generator/releases/download/v1.8.0/vanity-generator-v1.8.0-win-x64.zip). Compare the archive's SHA-256 with the [release checksums](https://github.com/Jinhong270/vanity-generator/releases/download/v1.8.0/SHA256SUMS) before extracting it. Both archives include the executable, documentation and Python verification tools.
+Download the [Linux x64 tarball](https://github.com/Jinhong270/vanity-generator/releases/download/v1.8.0/vanity-generator-v1.8.0-linux-x64.tar.gz) or [Windows x64 ZIP](https://github.com/Jinhong270/vanity-generator/releases/download/v1.8.0/vanity-generator-v1.8.0-win-x64.zip). Both archives include the executable, documentation and Python verification tools. The [release notes](https://github.com/Jinhong270/vanity-generator/releases/tag/v1.8.0) list the SHA-256 digest of each archive.
 
-On Linux, run these commands from the folder containing the tarball and `SHA256SUMS`.
+On Linux, run these commands from the folder containing the tarball.
 
 ```sh
-sha256sum -c SHA256SUMS --ignore-missing
 tar -xzf vanity-generator-v1.8.0-linux-x64.tar.gz
 cd vanity-generator-v1.8.0-linux-x64
 ./vanity-generator --version
